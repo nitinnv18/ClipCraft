@@ -100,6 +100,7 @@ async def get_admin_dashboard_metrics(current_admin: AdminResponse = Depends(get
                     "userId": uid,
                     "userEmail": j.get("userEmail") or user_email_map.get(uid, "unknown"),
                     "title": j.get("title", "Untitled Job"),
+                    "origin": j.get("origin", "web"),
                     "status": st_clean,
                     "stage": stg_clean,
                     "progress": j.get("progress", 0),
@@ -108,6 +109,12 @@ async def get_admin_dashboard_metrics(current_admin: AdminResponse = Depends(get
                     "completedAt": format_iso_utc(j.get("completedAt")),
                     "error": j.get("error")
                 })
+
+            app_jobs = await db.jobs.count_documents({"origin": "app"})
+            web_jobs = total_jobs - app_jobs
+            app_users = await db.users.count_documents({"origin": "app"})
+            web_users = total_users - app_users
+            total_licenses = await db.licenses.count_documents({})
 
             # --- Recent Errors ---
             failed_raw = await db.jobs.find(
@@ -200,6 +207,11 @@ async def get_admin_dashboard_metrics(current_admin: AdminResponse = Depends(get
             }
             for fj in [j for j in all_jobs if j.get("status") in ["failed", "error"]][:5]
         ]
+        app_jobs = len([j for j in all_jobs if j.get("origin") == "app"])
+        web_jobs = total_jobs - app_jobs
+        app_users = len([u for u in all_users if u.get("origin") == "app"])
+        web_users = total_users - app_users
+        total_licenses = 1
 
     # ── Shared response assembly ───────────────────────────────────────────────
     total_storage_bytes = (total_clips * 12 * 1024 * 1024) + (total_jobs * 400 * 1024)
@@ -224,6 +236,11 @@ async def get_admin_dashboard_metrics(current_admin: AdminResponse = Depends(get
             "completedJobs": completed_jobs,
             "failedJobs": failed_jobs,
             "totalClips": total_clips,
+            "appJobs": app_jobs,
+            "webJobs": web_jobs,
+            "appUsers": app_users,
+            "webUsers": web_users,
+            "totalLicenses": total_licenses,
             "storageUsedFormatted": f"{storage_mb} MB" if storage_gb < 1 else f"{storage_gb} GB",
             "storageBytes": total_storage_bytes,
             "avgProcessingTimeSeconds": round(avg_processing_time_sec, 1)

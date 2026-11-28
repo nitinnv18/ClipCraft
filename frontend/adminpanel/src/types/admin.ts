@@ -30,6 +30,11 @@ export interface AdminDashboardKPIs {
   storageUsedFormatted: string;
   storageBytes: number;
   avgProcessingTimeSeconds: number;
+  appJobs?: number;
+  webJobs?: number;
+  appUsers?: number;
+  webUsers?: number;
+  totalLicenses?: number;
 }
 
 export interface QueueMetrics {
@@ -74,11 +79,28 @@ export interface AdminUserRow {
   id: string;
   email: string;
   status: "active" | "suspended";
+  origin?: "web" | "app";
+  tier?: string;
+  licenseKey?: string;
   jobCount: number;
   clipCount: number;
   storageMb: number;
   createdAt: string;
   lastActive: string;
+}
+
+export interface AdminLicenseRow {
+  id: string;
+  licenseKey: string;
+  userEmail: string;
+  tier: string;
+  maxMachines: number;
+  boundHwids: string[];
+  status: "active" | "revoked" | "expired";
+  notes?: string;
+  createdAt: string;
+  expiresAt: string;
+  lastVerifiedAt?: string;
 }
 
 export interface AdminUserDetail {
@@ -126,6 +148,8 @@ export interface AdminJobRow {
   progress: number;
   clipCount: number;
   duration: number;
+  origin?: "web" | "app";
+  hardware?: string;
   processingMode?: "cloud" | "on-device";
   isClientRendered?: boolean;
   createdAt: string;

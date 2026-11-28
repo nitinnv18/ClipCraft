@@ -92,7 +92,7 @@ class AdminApiClient {
   }
 
   // --- Users ---
-  async listUsers(params?: { search?: string; status?: string; page?: number; limit?: number }): Promise<{
+  async listUsers(params?: { search?: string; status?: string; origin?: string; page?: number; limit?: number }): Promise<{
     users: AdminUserRow[];
     total: number;
     page: number;
@@ -102,6 +102,7 @@ class AdminApiClient {
     const q = new URLSearchParams();
     if (params?.search) q.set("search", params.search);
     if (params?.status) q.set("status", params.status);
+    if (params?.origin) q.set("origin", params.origin);
     if (params?.page) q.set("page", params.page.toString());
     if (params?.limit) q.set("limit", params.limit.toString());
     return this.request(`/api/admin/users?${q.toString()}`);
@@ -131,7 +132,7 @@ class AdminApiClient {
   }
 
   // --- Jobs ---
-  async listJobs(params?: { search?: string; status?: string; stage?: string; mode?: string; page?: number; limit?: number }): Promise<{
+  async listJobs(params?: { search?: string; status?: string; stage?: string; mode?: string; origin?: string; page?: number; limit?: number }): Promise<{
     jobs: AdminJobRow[];
     total: number;
     page: number;
@@ -143,6 +144,7 @@ class AdminApiClient {
     if (params?.status) q.set("status", params.status);
     if (params?.stage) q.set("stage", params.stage);
     if (params?.mode) q.set("mode", params.mode);
+    if (params?.origin) q.set("origin", params.origin);
     if (params?.page) q.set("page", params.page.toString());
     if (params?.limit) q.set("limit", params.limit.toString());
     return this.request(`/api/admin/jobs?${q.toString()}`);
@@ -257,6 +259,51 @@ class AdminApiClient {
       method: "POST",
       body: JSON.stringify(params),
     });
+  }
+
+  // --- Licenses ---
+  async getLicenses(params?: { search?: string; status?: string; page?: number; limit?: number }): Promise<{
+    licenses: import("@/types/admin").AdminLicenseRow[];
+    total: number;
+    page: number;
+    limit: number;
+    pages: number;
+  }> {
+    const q = new URLSearchParams();
+    if (params?.search) q.set("search", params.search);
+    if (params?.status) q.set("status", params.status);
+    if (params?.page) q.set("page", params.page.toString());
+    if (params?.limit) q.set("limit", params.limit.toString());
+    return this.request(`/api/admin/licenses?${q.toString()}`);
+  }
+
+  async createLicense(data: {
+    userEmail?: string;
+    tier: string;
+    maxMachines: number;
+    durationDays: number;
+    notes?: string;
+  }): Promise<{ success: boolean; license: import("@/types/admin").AdminLicenseRow }> {
+    return this.request("/api/admin/licenses", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  }
+
+  async revokeLicense(id: string): Promise<{ success: boolean; message: string }> {
+    return this.request(`/api/admin/licenses/${id}/revoke`, { method: "POST" });
+  }
+
+  async activateLicense(id: string): Promise<{ success: boolean; message: string }> {
+    return this.request(`/api/admin/licenses/${id}/activate`, { method: "POST" });
+  }
+
+  async unbindLicenseMachines(id: string): Promise<{ success: boolean; message: string }> {
+    return this.request(`/api/admin/licenses/${id}/unbind`, { method: "POST" });
+  }
+
+  async deleteLicense(id: string): Promise<{ success: boolean; message: string }> {
+    return this.request(`/api/admin/licenses/${id}`, { method: "DELETE" });
   }
 }
 

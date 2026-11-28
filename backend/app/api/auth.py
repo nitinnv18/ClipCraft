@@ -70,8 +70,14 @@ async def get_current_user_optional(
 @limiter.limit(AUTH_LIMIT)
 async def register(req: UserCreate, request: Request, response: Response):
     try:
-        token, user_res, _ = await auth_service.register_user(req.email, req.password)
-        logger.info(f"Registered new user: {req.email} ({user_res.id})")
+        token, user_res, _ = await auth_service.register_user(
+            email=req.email,
+            password=req.password,
+            origin=req.origin or "web",
+            tier=req.tier or "free",
+            license_key=req.licenseKey
+        )
+        logger.info(f"Registered new user: {req.email} ({user_res.id}) [origin={user_res.origin}]")
         response.set_cookie(
             key="clipcraft_token",
             value=token,

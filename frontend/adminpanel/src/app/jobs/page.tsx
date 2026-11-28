@@ -33,6 +33,7 @@ export default function AdminJobsPage() {
   const [statusFilter, setStatusFilter] = useState("");
   const [stageFilter, setStageFilter] = useState("");
   const [modeFilter, setModeFilter] = useState("");
+  const [originFilter, setOriginFilter] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -65,6 +66,7 @@ export default function AdminJobsPage() {
         status: statusFilter || undefined,
         stage: stageFilter || undefined,
         mode: modeFilter || undefined,
+        origin: originFilter || undefined,
         page,
         limit,
       });
@@ -170,6 +172,22 @@ export default function AdminJobsPage() {
 
           <div className="relative">
             <select
+              value={originFilter}
+              onChange={(e) => {
+                setOriginFilter(e.target.value);
+                setPage(1);
+              }}
+              className="bg-[#181a1f] border border-[#30333d] pl-3 pr-8 py-2 text-xs font-mono uppercase text-gray-200 focus:outline-none focus:border-amber-500 appearance-none cursor-pointer"
+            >
+              <option value="">All Origins</option>
+              <option value="app">App (Desktop)</option>
+              <option value="web">Web Browser</option>
+            </select>
+            <ChevronDown className="w-3.5 h-3.5 text-gray-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          </div>
+
+          <div className="relative">
+            <select
               value={statusFilter}
               onChange={(e) => {
                 setStatusFilter(e.target.value);
@@ -254,6 +272,7 @@ export default function AdminJobsPage() {
                   <th className="p-3">Job ID</th>
                   <th className="p-3">User</th>
                   <th className="p-3">Video Title</th>
+                  <th className="p-3">Origin</th>
                   <th className="p-3">Mode</th>
                   <th className="p-3">Status</th>
                   <th className="p-3">Stage</th>
@@ -274,6 +293,25 @@ export default function AdminJobsPage() {
                     </td>
                     <td className="p-3 text-gray-200 max-w-[200px] truncate" title={j.title}>
                       {j.title}
+                    </td>
+                    <td className="p-3">
+                      {j.origin === "app" ? (
+                        <span
+                          className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold uppercase bg-purple-950/80 text-purple-300 border border-purple-700/70"
+                          title="Submitted from Desktop Studio App"
+                        >
+                          <Laptop className="w-3 h-3 text-purple-400" />
+                          APP
+                        </span>
+                      ) : (
+                        <span
+                          className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold uppercase bg-[#181a20] text-gray-400 border border-[#2b2e37]"
+                          title="Submitted from Web Browser"
+                        >
+                          <Cloud className="w-3 h-3 text-gray-400" />
+                          WEB
+                        </span>
+                      )}
                     </td>
                     <td className="p-3">
                       {j.processingMode === "on-device" || j.isClientRendered ? (

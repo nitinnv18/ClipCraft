@@ -25,6 +25,9 @@ class AuthService:
                         id=user_doc["_id"],
                         email=user_doc["email"],
                         status=user_doc.get("status", "active"),
+                        origin=user_doc.get("origin", "web"),
+                        tier=user_doc.get("tier", "free"),
+                        licenseKey=user_doc.get("licenseKey"),
                         createdAt=created_at or datetime.utcnow()
                     )
             except Exception as e:
@@ -40,13 +43,22 @@ class AuthService:
                 id=mem_user["_id"],
                 email=mem_user["email"],
                 status=mem_user.get("status", "active"),
+                origin=mem_user.get("origin", "web"),
+                tier=mem_user.get("tier", "free"),
+                licenseKey=mem_user.get("licenseKey"),
                 createdAt=created_at or datetime.utcnow()
             )
 
         return None
 
     @staticmethod
-    async def register_user(email: str, password: str) -> Tuple[str, UserResponse, bool]:
+    async def register_user(
+        email: str,
+        password: str,
+        origin: str = "web",
+        tier: str = "free",
+        license_key: Optional[str] = None
+    ) -> Tuple[str, UserResponse, bool]:
         """Returns (access_token, UserResponse, was_existing_login)"""
         clean_email = email.lower().strip()
         db = get_database()
@@ -72,6 +84,9 @@ class AuthService:
             "_id": user_id,
             "email": clean_email,
             "passwordHash": password_hash,
+            "origin": origin or "web",
+            "tier": tier or "free",
+            "licenseKey": license_key,
             "createdAt": now,
             "updatedAt": now
         }
@@ -84,7 +99,14 @@ class AuthService:
                 logger.warning(f"Failed to persist user to MongoDB: {e}")
 
         token = create_access_token(subject=user_id, email=clean_email)
-        user_res = UserResponse(id=user_id, email=clean_email, createdAt=now)
+        user_res = UserResponse(
+            id=user_id,
+            email=clean_email,
+            origin=origin or "web",
+            tier=tier or "free",
+            licenseKey=license_key,
+            createdAt=now
+        )
         return token, user_res, False
 
     @staticmethod

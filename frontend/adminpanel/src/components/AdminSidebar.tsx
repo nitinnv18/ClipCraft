@@ -12,6 +12,7 @@ import {
   Activity,
   ShieldAlert,
   Settings,
+  KeyRound,
   ArrowUpRight,
   Loader2,
 } from "lucide-react";
@@ -31,6 +32,7 @@ export const AdminSidebar: React.FC<{ onCloseMobile?: () => void }> = ({ onClose
     { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
     { label: "Users", href: "/users", icon: Users },
     { label: "Jobs", href: "/jobs", icon: Video },
+    { label: "Licenses", href: "/licenses", icon: KeyRound },
     { label: "Clips", href: "/clips", icon: Film },
     { label: "Storage", href: "/storage", icon: HardDrive },
     { label: "System Health", href: "/system", icon: Activity },

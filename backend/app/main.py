@@ -29,6 +29,19 @@ async def lifespan(app: FastAPI):
     await connect_to_mongo()
     await queue_instance.initialize()
     await seed_default_super_admin()
+
+    # ── Database Migration: ensure all legacy users and jobs have origin="web" ──
+    try:
+        from app.db.mongodb import get_database
+        db_mig = get_database()
+        if db_mig is not None:
+            u_mig = await db_mig.users.update_many({"origin": {"$exists": False}}, {"$set": {"origin": "web"}})
+            j_mig = await db_mig.jobs.update_many({"origin": {"$exists": False}}, {"$set": {"origin": "web"}})
+            if u_mig.modified_count > 0 or j_mig.modified_count > 0:
+                logger.info(f"🏷️ Migration: Tagged {u_mig.modified_count} users and {j_mig.modified_count} jobs with origin='web'")
+    except Exception as mig_err:
+        logger.warning(f"Notice during origin migration: {mig_err}")
+
     import os
     import asyncio
 

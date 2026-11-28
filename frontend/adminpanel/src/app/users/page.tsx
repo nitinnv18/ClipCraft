@@ -29,6 +29,7 @@ export default function AdminUsersPage() {
   const [limit] = useState(15);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
+  const [originFilter, setOriginFilter] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -45,6 +46,7 @@ export default function AdminUsersPage() {
       const res = await adminApi.listUsers({
         search: search.trim() || undefined,
         status: statusFilter || undefined,
+        origin: originFilter || undefined,
         page,
         limit,
       });
@@ -167,6 +169,22 @@ export default function AdminUsersPage() {
             <ChevronDown className="w-3.5 h-3.5 text-gray-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           </div>
 
+          <div className="relative">
+            <select
+              value={originFilter}
+              onChange={(e) => {
+                setOriginFilter(e.target.value);
+                setPage(1);
+              }}
+              className="bg-[#181a1f] border border-[#30333d] pl-3 pr-8 py-2 text-xs font-mono uppercase text-gray-200 focus:outline-none focus:border-amber-500 appearance-none cursor-pointer"
+            >
+              <option value="">All Origins</option>
+              <option value="app">App (Desktop)</option>
+              <option value="web">Web Browser</option>
+            </select>
+            <ChevronDown className="w-3.5 h-3.5 text-gray-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          </div>
+
           <Button variant="outline" size="sm" onClick={loadUsers} className="font-mono text-xs">
             <RefreshCw className="w-3 h-3" />
           </Button>
@@ -199,6 +217,8 @@ export default function AdminUsersPage() {
                 <tr className="border-b border-[#22252c] bg-[#15171c] text-gray-400 text-[10px] uppercase">
                   <th className="p-3">User ID</th>
                   <th className="p-3">Email</th>
+                  <th className="p-3">Origin</th>
+                  <th className="p-3">Plan</th>
                   <th className="p-3">Status</th>
                   <th className="p-3">Jobs</th>
                   <th className="p-3">Clips</th>
@@ -214,6 +234,22 @@ export default function AdminUsersPage() {
                       {u.id}
                     </td>
                     <td className="p-3 text-gray-200">{u.email}</td>
+                    <td className="p-3">
+                      {u.origin === "app" ? (
+                        <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase bg-purple-950/80 text-purple-300 border border-purple-700/60">
+                          APP
+                        </span>
+                      ) : (
+                        <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase bg-[#181a20] text-gray-400 border border-[#2b2e37]">
+                          WEB
+                        </span>
+                      )}
+                    </td>
+                    <td className="p-3">
+                      <span className="text-[10px] font-mono font-bold text-amber-400">
+                        {u.tier === "studio_pro" ? "Studio Pro" : u.tier === "creator" ? "Creator" : "Free"}
+                      </span>
+                    </td>
                     <td className="p-3">
                       <StatusBadge status={u.status} />
                     </td>

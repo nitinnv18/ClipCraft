@@ -227,7 +227,7 @@ export async function mountSourceVideo(file: File, inputName: string = "source_v
   const ff = await initClientFFmpeg();
   try {
     await ff.deleteFile(inputName);
-  } catch (_) {}
+  } catch (_) { }
   activeVirtualFiles.add(inputName);
   await ff.writeFile(inputName, await readFileAsUint8Array(file));
 }
@@ -301,158 +301,96 @@ export async function renderClipOnClient(
 
   try {
     const startSec = Math.max(0, clip.start).toFixed(2);
-  const durationSec = Math.max(0.5, clip.end - clip.start).toFixed(2);
+    const durationSec = Math.max(0.5, clip.end - clip.start).toFixed(2);
 
-  if (onProgress) onProgress(15);
+    if (onProgress) onProgress(15);
 
-  const progressCallback = ({ progress }: { progress: number }) => {
-    if (onProgress) {
-      // progress is between 0 and 1
-      const pct = Math.min(90, Math.max(20, Math.round(progress * 100)));
-      onProgress(pct);
-    }
-  };
-  ff.on("progress", progressCallback);
+    const progressCallback = ({ progress }: { progress: number }) => {
+      if (onProgress) {
+        // progress is between 0 and 1
+        const pct = Math.min(90, Math.max(20, Math.round(progress * 100)));
+        onProgress(pct);
+      }
+    };
+    ff.on("progress", progressCallback);
 
-  const formatRatio = options?.formatRatio || "9:16";
-  const is4K = Boolean(options?.is4K || options?.exportQuality === "2160p");
-  const is1440p = Boolean(options?.is1440p || options?.exportQuality === "1440p");
-  const is1080p = Boolean(options?.is1080p || options?.exportQuality === "1080p");
-  const is480p = Boolean(options?.is480p || options?.exportQuality === "480p");
-  // Default on-device rendering to 720p HD Ready for maximum memory safety (avoids WASM out-of-bounds crashes)
-  const is720p = Boolean(options?.is720p || (!is4K && !is1440p && !is1080p && !is480p));
-  // Default layout mode to Gaming Fit (Center 16:9 + Ambient Blur) if not explicitly set
-  const isSplitGaming = options?.layoutMode ? options.layoutMode === "split_gaming" : true;
-  // Cinematic Gaming Landscape Fit Filter (Full 16:9 Landscape Video in Center + Ambient Blurred Top/Bottom)
-  // Preserves 100% of the game screen, streamer webcam, HUD, and map without awkward crops
-  // - Keeps natural aspect ratio on background (no vertical stretching or creepy distorted faces)
-  // - Moderate cinematic blur preserves gameplay visibility without distraction
-  // - Subtle dark backdrop contrast makes center video pop with studio look
-  // - Clean thin border frames the center 16:9 video seamlessly
-  // - Strictly uses integer-even dimensions to guarantee zero memory access out of bounds in WASM YUV420p
-  const splitFilterGraph1080 =
-    `[0:v]split=2[bg_in][video_in];` +
-    `[bg_in]scale=-2:480,crop=270:480,boxblur=4:1,scale=1080:1920,eq=brightness=-0.12:contrast=0.95[bg];` +
-    `[video_in]scale=1080:608,pad=1080:616:0:4:black[main_video];` +
-    `[bg][main_video]overlay=0:652,format=yuv420p[outv]`;
+    const formatRatio = options?.formatRatio || "9:16";
+    const is4K = Boolean(options?.is4K || options?.exportQuality === "2160p");
+    const is1440p = Boolean(options?.is1440p || options?.exportQuality === "1440p");
+    const is1080p = Boolean(options?.is1080p || options?.exportQuality === "1080p");
+    const is480p = Boolean(options?.is480p || options?.exportQuality === "480p");
+    // Default on-device rendering to 720p HD Ready for maximum memory safety (avoids WASM out-of-bounds crashes)
+    const is720p = Boolean(options?.is720p || (!is4K && !is1440p && !is1080p && !is480p));
+    // Default layout mode to Gaming Fit (Center 16:9 + Ambient Blur) if not explicitly set
+    const isSplitGaming = options?.layoutMode ? options.layoutMode === "split_gaming" : true;
+    // Cinematic Gaming Landscape Fit Filter (Full 16:9 Landscape Video in Center + Ambient Blurred Top/Bottom)
+    // Preserves 100% of the game screen, streamer webcam, HUD, and map without awkward crops
+    // - Keeps natural aspect ratio on background (no vertical stretching or creepy distorted faces)
+    // - Moderate cinematic blur preserves gameplay visibility without distraction
+    // - Subtle dark backdrop contrast makes center video pop with studio look
+    // - Clean thin border frames the center 16:9 video seamlessly
+    // - Strictly uses integer-even dimensions to guarantee zero memory access out of bounds in WASM YUV420p
+    const splitFilterGraph1080 =
+      `[0:v]split=2[bg_in][video_in];` +
+      `[bg_in]scale=-2:480,crop=270:480,boxblur=4:1,scale=1080:1920,eq=brightness=-0.12:contrast=0.95[bg];` +
+      `[video_in]scale=1080:608,pad=1080:616:0:4:black[main_video];` +
+      `[bg][main_video]overlay=0:652,format=yuv420p[outv]`;
 
-  const splitFilterGraph720 =
-    `[0:v]split=2[bg_in][video_in];` +
-    `[bg_in]scale=-2:320,crop=180:320,boxblur=3:1,scale=720:1280,eq=brightness=-0.12:contrast=0.95[bg];` +
-    `[video_in]scale=720:404,pad=720:412:0:4:black[main_video];` +
-    `[bg][main_video]overlay=0:434,format=yuv420p[outv]`;
+    const splitFilterGraph720 =
+      `[0:v]split=2[bg_in][video_in];` +
+      `[bg_in]scale=-2:320,crop=180:320,boxblur=3:1,scale=720:1280,eq=brightness=-0.12:contrast=0.95[bg];` +
+      `[video_in]scale=720:404,pad=720:412:0:4:black[main_video];` +
+      `[bg][main_video]overlay=0:434,format=yuv420p[outv]`;
 
-  // Calculate primary, fallback, and thumbnail scale filters based on formatRatio and resolution
-  let scaleFilter = "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280";
-  let fallbackFilter = "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280";
-  let thumbFilter = "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280";
+    // Calculate primary, fallback, and thumbnail scale filters based on formatRatio and resolution
+    let scaleFilter = "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280";
+    let fallbackFilter = "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280";
+    let thumbFilter = "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280";
 
-  if (formatRatio === "1:1") {
-    if (is4K) {
-      scaleFilter = "scale=2160:2160:force_original_aspect_ratio=increase,crop=2160:2160";
-    } else if (is1440p) {
-      scaleFilter = "scale=1440:1440:force_original_aspect_ratio=increase,crop=1440:1440";
-    } else if (is1080p) {
-      scaleFilter = "scale=1080:1080:force_original_aspect_ratio=increase,crop=1080:1080";
+    if (formatRatio === "1:1") {
+      if (is4K) {
+        scaleFilter = "scale=2160:2160:force_original_aspect_ratio=increase,crop=2160:2160";
+      } else if (is1440p) {
+        scaleFilter = "scale=1440:1440:force_original_aspect_ratio=increase,crop=1440:1440";
+      } else if (is1080p) {
+        scaleFilter = "scale=1080:1080:force_original_aspect_ratio=increase,crop=1080:1080";
+      } else {
+        scaleFilter = "scale=720:720:force_original_aspect_ratio=increase,crop=720:720";
+      }
+      fallbackFilter = "scale=720:720:force_original_aspect_ratio=increase,crop=720:720";
+      thumbFilter = "scale=720:720:force_original_aspect_ratio=increase,crop=720:720";
+    } else if (formatRatio === "16:9") {
+      if (is4K) {
+        scaleFilter = "scale=3840:2160:force_original_aspect_ratio=increase,crop=3840:2160";
+      } else if (is1440p) {
+        scaleFilter = "scale=2560:1440:force_original_aspect_ratio=increase,crop=2560:1440";
+      } else if (is1080p) {
+        scaleFilter = "scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080";
+      } else {
+        scaleFilter = "scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720";
+      }
+      fallbackFilter = "scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720";
+      thumbFilter = "scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720";
     } else {
-      scaleFilter = "scale=720:720:force_original_aspect_ratio=increase,crop=720:720";
+      // 9:16 Vertical
+      if (is4K) {
+        scaleFilter = "scale=2160:3840:force_original_aspect_ratio=increase,crop=2160:3840";
+      } else if (is1440p) {
+        scaleFilter = "scale=1440:2560:force_original_aspect_ratio=increase,crop=1440:2560";
+      } else if (is1080p) {
+        scaleFilter = "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920";
+      } else if (is720p) {
+        scaleFilter = "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280";
+      } else {
+        scaleFilter = "scale=480:854:force_original_aspect_ratio=increase,crop=480:854";
+      }
+      fallbackFilter = "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280";
+      thumbFilter = "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280";
     }
-    fallbackFilter = "scale=720:720:force_original_aspect_ratio=increase,crop=720:720";
-    thumbFilter = "scale=720:720:force_original_aspect_ratio=increase,crop=720:720";
-  } else if (formatRatio === "16:9") {
-    if (is4K) {
-      scaleFilter = "scale=3840:2160:force_original_aspect_ratio=increase,crop=3840:2160";
-    } else if (is1440p) {
-      scaleFilter = "scale=2560:1440:force_original_aspect_ratio=increase,crop=2560:1440";
-    } else if (is1080p) {
-      scaleFilter = "scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080";
-    } else {
-      scaleFilter = "scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720";
-    }
-    fallbackFilter = "scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720";
-    thumbFilter = "scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720";
-  } else {
-    // 9:16 Vertical
-    if (is4K) {
-      scaleFilter = "scale=2160:3840:force_original_aspect_ratio=increase,crop=2160:3840";
-    } else if (is1440p) {
-      scaleFilter = "scale=1440:2560:force_original_aspect_ratio=increase,crop=1440:2560";
-    } else if (is1080p) {
-      scaleFilter = "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920";
-    } else if (is720p) {
-      scaleFilter = "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280";
-    } else {
-      scaleFilter = "scale=480:854:force_original_aspect_ratio=increase,crop=480:854";
-    }
-    fallbackFilter = "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280";
-    thumbFilter = "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280";
-  }
 
-  // High-Fidelity Rendering with Memory-Safe Single-Threaded Presets
-  const activeSplitFilter = is1080p || is4K ? splitFilterGraph1080 : splitFilterGraph720;
+    // High-Fidelity Rendering with Memory-Safe Single-Threaded Presets
+    const activeSplitFilter = is1080p || is4K ? splitFilterGraph1080 : splitFilterGraph720;
 
-  try {
-    if (isSplitGaming) {
-      await ff.exec([
-        "-ss",
-        startSec,
-        "-i",
-        inputName,
-        "-t",
-        durationSec,
-        "-filter_complex",
-        activeSplitFilter,
-        "-map",
-        "[outv]",
-        "-map",
-        "0:a?",
-        "-c:v",
-        "libx264",
-        "-preset",
-        "ultrafast",
-        "-crf",
-        "22",
-        "-pix_fmt",
-        "yuv420p",
-        "-c:a",
-        "aac",
-        "-b:a",
-        "128k",
-        "-movflags",
-        "+faststart",
-        "-y",
-        outputName,
-      ]);
-    } else {
-      await ff.exec([
-        "-ss",
-        startSec,
-        "-i",
-        inputName,
-        "-t",
-        durationSec,
-        "-vf",
-        scaleFilter,
-        "-c:v",
-        "libx264",
-        "-preset",
-        "ultrafast",
-        "-crf",
-        "22",
-        "-pix_fmt",
-        "yuv420p",
-        "-c:a",
-        "aac",
-        "-b:a",
-        "128k",
-        "-movflags",
-        "+faststart",
-        "-y",
-        outputName,
-      ]);
-    }
-  } catch {
-    // If primary filter encounters tight memory, fallback to lightweight 720p
     try {
       if (isSplitGaming) {
         await ff.exec([
@@ -463,7 +401,7 @@ export async function renderClipOnClient(
           "-t",
           durationSec,
           "-filter_complex",
-          splitFilterGraph720,
+          activeSplitFilter,
           "-map",
           "[outv]",
           "-map",
@@ -473,7 +411,7 @@ export async function renderClipOnClient(
           "-preset",
           "ultrafast",
           "-crf",
-          "24",
+          "22",
           "-pix_fmt",
           "yuv420p",
           "-c:a",
@@ -494,13 +432,13 @@ export async function renderClipOnClient(
           "-t",
           durationSec,
           "-vf",
-          fallbackFilter,
+          scaleFilter,
           "-c:v",
           "libx264",
           "-preset",
           "ultrafast",
           "-crf",
-          "24",
+          "22",
           "-pix_fmt",
           "yuv420p",
           "-c:a",
@@ -514,131 +452,193 @@ export async function renderClipOnClient(
         ]);
       }
     } catch {
-      // Emergency ultra-fast fallback
-      await ff.exec([
-        "-ss",
-        startSec,
-        "-i",
-        inputName,
-        "-t",
-        durationSec,
-        "-vf",
-        fallbackFilter,
-        "-c:v",
-        "libx264",
-        "-preset",
-        "ultrafast",
-        "-crf",
-        "26",
-        "-pix_fmt",
-        "yuv420p",
-        "-c:a",
-        "aac",
-        "-b:a",
-        "96k",
-        "-movflags",
-        "+faststart",
-        "-y",
-        outputName,
-      ]);
+      // If primary filter encounters tight memory, fallback to lightweight 720p
+      try {
+        if (isSplitGaming) {
+          await ff.exec([
+            "-ss",
+            startSec,
+            "-i",
+            inputName,
+            "-t",
+            durationSec,
+            "-filter_complex",
+            splitFilterGraph720,
+            "-map",
+            "[outv]",
+            "-map",
+            "0:a?",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "ultrafast",
+            "-crf",
+            "24",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "128k",
+            "-movflags",
+            "+faststart",
+            "-y",
+            outputName,
+          ]);
+        } else {
+          await ff.exec([
+            "-ss",
+            startSec,
+            "-i",
+            inputName,
+            "-t",
+            durationSec,
+            "-vf",
+            fallbackFilter,
+            "-c:v",
+            "libx264",
+            "-preset",
+            "ultrafast",
+            "-crf",
+            "24",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "128k",
+            "-movflags",
+            "+faststart",
+            "-y",
+            outputName,
+          ]);
+        }
+      } catch {
+        // Emergency ultra-fast fallback
+        await ff.exec([
+          "-ss",
+          startSec,
+          "-i",
+          inputName,
+          "-t",
+          durationSec,
+          "-vf",
+          fallbackFilter,
+          "-c:v",
+          "libx264",
+          "-preset",
+          "ultrafast",
+          "-crf",
+          "26",
+          "-pix_fmt",
+          "yuv420p",
+          "-c:a",
+          "aac",
+          "-b:a",
+          "96k",
+          "-movflags",
+          "+faststart",
+          "-y",
+          outputName,
+        ]);
+      }
+    } finally {
+      ff.off("progress", progressCallback);
     }
-  } finally {
-    ff.off("progress", progressCallback);
-  }
 
-  if (onProgress) onProgress(95);
+    if (onProgress) onProgress(95);
 
-  // Extract crisp high-resolution thumbnail frame
-  try {
-    if (isSplitGaming) {
+    // Extract crisp high-resolution thumbnail frame
+    try {
+      if (isSplitGaming) {
+        await ff.exec([
+          "-ss",
+          startSec,
+          "-i",
+          inputName,
+          "-filter_complex",
+          activeSplitFilter,
+          "-map",
+          "[outv]",
+          "-frames:v",
+          "1",
+          "-q:v",
+          "3",
+          "-y",
+          thumbName,
+        ]);
+      } else {
+        await ff.exec([
+          "-ss",
+          startSec,
+          "-i",
+          inputName,
+          "-vf",
+          thumbFilter,
+          "-frames:v",
+          "1",
+          "-q:v",
+          "3",
+          "-y",
+          thumbName,
+        ]);
+      }
+    } catch {
+      // Fallback thumbnail extraction
       await ff.exec([
         "-ss",
         startSec,
         "-i",
         inputName,
-        "-filter_complex",
-        activeSplitFilter,
-        "-map",
-        "[outv]",
         "-frames:v",
         "1",
-        "-q:v",
-        "3",
         "-y",
         thumbName,
       ]);
-    } else {
-      await ff.exec([
-        "-ss",
-        startSec,
-        "-i",
-        inputName,
-        "-vf",
-        thumbFilter,
-        "-frames:v",
-        "1",
-        "-q:v",
-        "3",
-        "-y",
-        thumbName,
+    }
+
+    let videoData: Uint8Array;
+    try {
+      videoData = (await ff.readFile(outputName)) as Uint8Array;
+    } catch (fsErr) {
+      logger.warn("Primary clip read notice, attempting recovery:", fsErr);
+      throw new Error(`Clip ${clip.id} could not be encoded. Video was skipped.`);
+    }
+
+    let thumbData: Uint8Array;
+    try {
+      thumbData = (await ff.readFile(thumbName)) as Uint8Array;
+    } catch {
+      // Valid minimal 1x1 JPEG placeholder to avoid browser ERR_IMAGE_INVALID decode errors
+      thumbData = new Uint8Array([
+        0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x01, 0x00, 0x48,
+        0x00, 0x48, 0x00, 0x00, 0xFF, 0xDB, 0x00, 0x43, 0x00, 0x08, 0x06, 0x06, 0x07, 0x06, 0x05, 0x08,
+        0x07, 0x07, 0x07, 0x09, 0x09, 0x08, 0x0A, 0x0C, 0x14, 0x0D, 0x0C, 0x0B, 0x0B, 0x0C, 0x19, 0x12,
+        0x13, 0x0F, 0x14, 0x1D, 0x1A, 0x1F, 0x1E, 0x1D, 0x1A, 0x1C, 0x1C, 0x20, 0x24, 0x2E, 0x27, 0x20,
+        0x22, 0x2C, 0x23, 0x1C, 0x1C, 0x28, 0x37, 0x29, 0x2C, 0x30, 0x31, 0x34, 0x34, 0x34, 0x1F, 0x27,
+        0x39, 0x3D, 0x38, 0x32, 0x3C, 0x2E, 0x33, 0x34, 0x32, 0xFF, 0xC0, 0x00, 0x0B, 0x08, 0x00, 0x01,
+        0x00, 0x01, 0x01, 0x01, 0x11, 0x00, 0xFF, 0xC4, 0x00, 0x1F, 0x00, 0x00, 0x01, 0x05, 0x01, 0x01,
+        0x01, 0x01, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x02, 0x03, 0x04,
+        0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0xFF, 0xDA, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3F,
+        0x00, 0xBF, 0x80, 0xFF, 0xD9
       ]);
     }
-  } catch {
-    // Fallback thumbnail extraction
-    await ff.exec([
-      "-ss",
-      startSec,
-      "-i",
-      inputName,
-      "-frames:v",
-      "1",
-      "-y",
-      thumbName,
-    ]);
-  }
 
-  let videoData: Uint8Array;
-  try {
-    videoData = (await ff.readFile(outputName)) as Uint8Array;
-  } catch (fsErr) {
-    logger.warn("Primary clip read notice, attempting recovery:", fsErr);
-    throw new Error(`Clip ${clip.id} could not be encoded. Video was skipped.`);
-  }
+    // CRITICAL MEMORY ISOLATION:
+    // Clone buffers into independent JS memory heap (.slice()) before deleting virtual files from MEMFS.
+    // This prevents detached buffer errors ("ERR_REQUEST_RANGE_NOT_SATISFIABLE") and WASM heap corruption.
+    const safeVideoBuffer = new Uint8Array(videoData).slice();
+    const safeThumbBuffer = new Uint8Array(thumbData).slice();
 
-  let thumbData: Uint8Array;
-  try {
-    thumbData = (await ff.readFile(thumbName)) as Uint8Array;
-  } catch {
-    // Valid minimal 1x1 JPEG placeholder to avoid browser ERR_IMAGE_INVALID decode errors
-    thumbData = new Uint8Array([
-      0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x01, 0x00, 0x48,
-      0x00, 0x48, 0x00, 0x00, 0xFF, 0xDB, 0x00, 0x43, 0x00, 0x08, 0x06, 0x06, 0x07, 0x06, 0x05, 0x08,
-      0x07, 0x07, 0x07, 0x09, 0x09, 0x08, 0x0A, 0x0C, 0x14, 0x0D, 0x0C, 0x0B, 0x0B, 0x0C, 0x19, 0x12,
-      0x13, 0x0F, 0x14, 0x1D, 0x1A, 0x1F, 0x1E, 0x1D, 0x1A, 0x1C, 0x1C, 0x20, 0x24, 0x2E, 0x27, 0x20,
-      0x22, 0x2C, 0x23, 0x1C, 0x1C, 0x28, 0x37, 0x29, 0x2C, 0x30, 0x31, 0x34, 0x34, 0x34, 0x1F, 0x27,
-      0x39, 0x3D, 0x38, 0x32, 0x3C, 0x2E, 0x33, 0x34, 0x32, 0xFF, 0xC0, 0x00, 0x0B, 0x08, 0x00, 0x01,
-      0x00, 0x01, 0x01, 0x01, 0x11, 0x00, 0xFF, 0xC4, 0x00, 0x1F, 0x00, 0x00, 0x01, 0x05, 0x01, 0x01,
-      0x01, 0x01, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x02, 0x03, 0x04,
-      0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0xFF, 0xDA, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3F,
-      0x00, 0xBF, 0x80, 0xFF, 0xD9
-    ]);
-  }
+    const videoBlob = new Blob([safeVideoBuffer], { type: "video/mp4" });
+    const thumbBlob = new Blob([safeThumbBuffer], { type: "image/jpeg" });
 
-  // CRITICAL MEMORY ISOLATION:
-  // Clone buffers into independent JS memory heap (.slice()) before deleting virtual files from MEMFS.
-  // This prevents detached buffer errors ("ERR_REQUEST_RANGE_NOT_SATISFIABLE") and WASM heap corruption.
-  const safeVideoBuffer = new Uint8Array(videoData).slice();
-  const safeThumbBuffer = new Uint8Array(thumbData).slice();
+    const blobUrl = URL.createObjectURL(videoBlob);
+    const thumbnailUrl = URL.createObjectURL(thumbBlob);
 
-  const videoBlob = new Blob([safeVideoBuffer], { type: "video/mp4" });
-  const thumbBlob = new Blob([safeThumbBuffer], { type: "image/jpeg" });
+    if (onProgress) onProgress(100);
 
-  const blobUrl = URL.createObjectURL(videoBlob);
-  const thumbnailUrl = URL.createObjectURL(thumbBlob);
-
-  if (onProgress) onProgress(100);
-
-  return { blobUrl, thumbnailUrl };
+    return { blobUrl, thumbnailUrl };
   } finally {
     // Cleanup virtual files immediately to free WASM heap
     if (!isMounted) {

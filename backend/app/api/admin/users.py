@@ -20,6 +20,7 @@ router = APIRouter(prefix="/users", tags=["Admin Users"])
 async def list_users(
     search: Optional[str] = Query(None, description="Search by email or user ID"),
     status_filter: Optional[str] = Query(None, alias="status", description="Filter by status (active/suspended)"),
+    origin_filter: Optional[str] = Query(None, alias="origin", description="Filter by origin (web/app)"),
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
     current_admin: AdminResponse = Depends(get_current_admin)
@@ -39,6 +40,8 @@ async def list_users(
                 ]
             if status_filter:
                 query["status"] = status_filter.lower().strip()
+            if origin_filter:
+                query["origin"] = origin_filter.lower().strip()
 
             total = await db.users.count_documents(query)
             page_users = await db.users.find(query).sort("createdAt", -1).skip(skip).limit(limit).to_list(limit)
@@ -69,6 +72,9 @@ async def list_users(
                     "id": uid,
                     "email": u.get("email"),
                     "status": u.get("status") or "active",
+                    "origin": u.get("origin", "web"),
+                    "tier": u.get("tier", "free"),
+                    "licenseKey": u.get("licenseKey"),
                     "jobCount": jc,
                     "clipCount": cc,
                     "storageMb": round((cc * 12) + (jc * 0.4), 1),

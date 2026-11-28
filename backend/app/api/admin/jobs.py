@@ -28,6 +28,7 @@ async def list_admin_jobs(
     status_filter: Optional[str] = Query(None, alias="status"),
     stage_filter: Optional[str] = Query(None, alias="stage"),
     mode_filter: Optional[str] = Query(None, alias="mode", description="Filter by mode: 'cloud' or 'on-device'"),
+    origin_filter: Optional[str] = Query(None, alias="origin", description="Filter by origin: 'web' or 'app'"),
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
     current_admin: AdminResponse = Depends(get_current_admin)
@@ -43,6 +44,8 @@ async def list_admin_jobs(
                 and_conditions.append({"status": status_filter.lower().strip()})
             if stage_filter:
                 and_conditions.append({"stage": stage_filter.lower().strip()})
+            if origin_filter:
+                and_conditions.append({"origin": origin_filter.lower().strip()})
             if mode_filter:
                 m = mode_filter.lower().strip()
                 if m in ("on-device", "client", "local"):
@@ -100,6 +103,8 @@ async def list_admin_jobs(
                     "clipCount": j.get("clipCount", 0),
                     "duration": j.get("duration", 0),
                     "processingMode": "on-device" if is_client else "cloud",
+                    "origin": j.get("origin", "web"),
+                    "hardware": j.get("hardware"),
                     "isClientRendered": is_client,
                     "createdAt": format_iso_utc(j.get("createdAt")),
                     "completedAt": format_iso_utc(j.get("completedAt")),
