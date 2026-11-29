@@ -1,5 +1,6 @@
 import uuid
 import os
+import httpx
 from datetime import datetime, timedelta
 from typing import Optional, Dict, Any, List
 from fastapi import APIRouter, HTTPException, UploadFile, File, Form, Request, status
@@ -92,17 +93,32 @@ async def activate_desktop_license(req: LicenseActivateRequest) -> Dict[str, Any
             logger.error(f"License verification error: {e}")
             raise HTTPException(status_code=500, detail="Database connection error during verification.")
 
-    # Fallback for dev mode
-    return {
-        "success": True,
-        "license": {
-            "licenseKey": key,
-            "tier": "Studio Pro (Local Fallback)",
-            "status": "active",
-            "expiresAt": "2027-12-31T23:59:59Z",
-            "hwid": hwid,
-        }
-    }
+    raise HTTPException(status_code=503, detail="Database connection unavailable. Please check backend connection.")
+
+@router.get("/license/user")
+async def get_user_active_license(email: str = Query(..., description="User Email")) -> Dict[str, Any]:
+    clean_email = email.strip().lower()
+    db = get_database()
+    if db is not None:
+        try:
+            lic = await db.licenses.find_one(
+                {"userEmail": clean_email, "status": "active"},
+                sort=[("createdAt", -1)]
+            )
+            if lic:
+                return {
+                    "success": True,
+                    "license": {
+                        "licenseKey": lic.get("licenseKey"),
+                        "tier": lic.get("tier", "Studio Pro"),
+                        "status": "active",
+                        "expiresAt": lic.get("expiresAt").isoformat() if hasattr(lic.get("expiresAt"), "isoformat") else str(lic.get("expiresAt")),
+                        "userEmail": clean_email
+                    }
+                }
+        except Exception as e:
+            logger.error(f"Error querying active license for user: {e}")
+    return {"success": False, "message": "No active license found for this user."}
 
 # 2. Ultra-Fast Groq AI Moment Detection for Desktop App
 @router.post("/detect-moments")
@@ -149,12 +165,14 @@ async def detect_desktop_viral_moments(
 
     slices = []
     for c in ranked:
+        slice_segments = [s for s in segments if s.get("end", 0) > c.start and s.get("start", 0) < c.end]
         slices.append({
             "startTime": round(c.start, 2),
             "duration": round(max(10.0, c.end - c.start), 2),
             "title": c.title,
             "hook": c.hook,
             "score": c.score,
+            "segments": slice_segments,
         })
 
     return {
@@ -207,4 +225,60 @@ async def sync_desktop_job(req: DesktopJobSyncRequest) -> Dict[str, Any]:
         "success": True,
         "jobId": job_id,
         "origin": "app"
+    }
+
+# 4. In-App Auto-Update Proxy (Supports 100% PRIVATE GitHub Repositories)
+@router.get("/updates/latest")
+async def check_desktop_update(
+    platform: str = "mac",
+    currentVersion: str = "1.0.0"
+) -> Dict[str, Any]:
+    """Secure Proxy for Desktop App In-App Updates.
+    Allows repository to stay 100% PRIVATE while delivering updates seamlessly.
+    """
+    repo = os.getenv("GITHUB_RELEASE_REPO", "raikishan109/clipcraft-desktop")
+    github_token = os.getenv("GITHUB_TOKEN", "")
+
+    headers = {"User-Agent": "ClipCraft-Backend"}
+    if github_token:
+        headers["Authorization"] = f"Bearer {github_token}"
+
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.get(f"https://api.github.com/repos/{repo}/releases/latest", headers=headers)
+            if resp.status_code == 200:
+                data = resp.json()
+                latest_tag = (data.get("tag_name") or "").lstrip("v")
+                
+                # Match appropriate binary for target OS
+                assets = data.get("assets", [])
+                target_asset = None
+                for a in assets:
+                    name = a.get("name", "").lower()
+                    if platform == "mac" and (name.endswith(".dmg") or name.endswith(".zip")):
+                        target_asset = a
+                        break
+                    elif platform == "win" and name.endswith(".exe"):
+                        target_asset = a
+                        break
+
+                has_update = bool(latest_tag and latest_tag != currentVersion)
+
+                return {
+                    "hasUpdate": has_update,
+                    "latestVersion": latest_tag,
+                    "currentVersion": currentVersion,
+                    "releaseName": data.get("name") or f"Version {latest_tag}",
+                    "releaseNotes": data.get("body") or "Performance improvements & bug fixes.",
+                    "downloadUrl": target_asset.get("browser_download_url") if target_asset else (data.get("html_url") or ""),
+                    "fileName": target_asset.get("name") if target_asset else f"ClipCraft-{latest_tag}.{'dmg' if platform == 'mac' else 'exe'}",
+                    "fileSize": target_asset.get("size") if target_asset else 0,
+                }
+    except Exception as e:
+        logger.warning(f"Notice during update proxy check: {e}")
+
+    return {
+        "hasUpdate": False,
+        "currentVersion": currentVersion,
+        "latestVersion": currentVersion,
     }
