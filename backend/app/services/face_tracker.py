@@ -70,7 +70,7 @@ class SmartFaceTracker:
                 return None
             try:
                 base_options = python.BaseOptions(model_asset_path=model_path)
-                options = vision.FaceDetectorOptions(base_options=base_options, min_detection_confidence=0.45)
+                options = vision.FaceDetectorOptions(base_options=base_options, min_detection_confidence=0.60)
                 cls._detector = vision.FaceDetector.create_from_options(options)
             except Exception as e:
                 logger.warning(f"Error initializing MediaPipe FaceDetector: {e}")
@@ -171,37 +171,56 @@ class SmartFaceTracker:
                     detection_result = detector.detect(mp_image)
                     detections = detection_result.detections
 
+                    # Filter to solid, verified human face detections (score >= 0.65, height >= 8% of frame)
+                    valid_dets = []
                     if detections and len(detections) > 0:
-                        sorted_dets = sorted(
-                            detections,
+                        for d in detections:
+                            score = d.categories[0].score if d.categories else 0.0
+                            bb = d.bounding_box
+                            f_h = bb.height / infer_scale
+                            if score >= 0.65 and f_h >= src_height * 0.08:
+                                valid_dets.append(d)
+
+                    if valid_dets:
+                        valid_dets.sort(
                             key=lambda d: d.bounding_box.width * d.bounding_box.height,
                             reverse=True
                         )
-                        primary_box = sorted_dets[0].bounding_box
+                        primary_box = valid_dets[0].bounding_box
                         center_x = float(primary_box.origin_x + (primary_box.width / 2.0)) / infer_scale
                         detected_face_centers.append(center_x)
                         sample_primary_x = center_x
 
-                        left_cand: Optional[Tuple[int, int]] = None
-                        right_cand: Optional[Tuple[int, int]] = None
-                        for d in sorted_dets[:2]:
-                            bbox = d.bounding_box
-                            f_cx = float(bbox.origin_x + (bbox.width / 2.0)) / infer_scale
-                            f_cy = float(bbox.origin_y + (bbox.height / 2.0)) / infer_scale
-                            if f_cx < mid_x * 0.90 and left_cand is None:
-                                left_cand = (int(f_cx), int(f_cy))
-                            elif f_cx > mid_x * 1.10 and right_cand is None:
-                                right_cand = (int(f_cx), int(f_cy))
+                        if len(valid_dets) == 1:
+                            sample_mode = "single"
+                            if center_x < mid_x:
+                                left_speakers.append((int(center_x), int(primary_box.origin_y / infer_scale)))
+                            else:
+                                right_speakers.append((int(center_x), int(primary_box.origin_y / infer_scale)))
+                        else:
+                            # 2 or more distinct faces detected: check horizontal separation
+                            boxes = []
+                            for d in valid_dets:
+                                bbox = d.bounding_box
+                                f_cx = float(bbox.origin_x + (bbox.width / 2.0)) / infer_scale
+                                f_cy = float(bbox.origin_y + (bbox.height / 2.0)) / infer_scale
+                                boxes.append((int(f_cx), int(f_cy)))
+                            boxes.sort(key=lambda b: b[0])
+                            left_cand = boxes[0]
+                            right_cand = boxes[-1]
 
-                        if left_cand is not None:
-                            left_speakers.append(left_cand)
-                        if right_cand is not None:
-                            right_speakers.append(right_cand)
-                        if left_cand is not None and right_cand is not None and (right_cand[0] - left_cand[0] > src_width * 0.20):
-                            sample_mode = "dual"
-                            sample_left = left_cand
-                            sample_right = right_cand
-                            dual_frame_count += 1
+                            if (right_cand[0] - left_cand[0]) > (src_width * 0.18):
+                                sample_mode = "dual"
+                                sample_left = left_cand
+                                sample_right = right_cand
+                                left_speakers.append(left_cand)
+                                right_speakers.append(right_cand)
+                                dual_frame_count += 1
+                            else:
+                                sample_mode = "single"
+                                sample_primary_x = float(boxes[0][0])
+                    else:
+                        sample_mode = "none"
                 except Exception as det_err:
                     logger.debug(f"MediaPipe detection frame notice: {det_err}")
 
@@ -213,14 +232,6 @@ class SmartFaceTracker:
                     "right": sample_right,
                 })
                 current_frame_idx += step_frames
-
-            # True dual-speaker check: requires faces on BOTH left and right sides with real horizontal separation
-            has_two_speakers = False
-            if len(left_speakers) >= 1 and len(right_speakers) >= 1:
-                l_med = float(np.median([p[0] for p in left_speakers]))
-                r_med = float(np.median([p[0] for p in right_speakers]))
-                if dual_frame_count >= 1 or (r_med - l_med > src_width * 0.20):
-                    has_two_speakers = True
 
             # Dynamic Multi-Speaker Podcast Framing
             if layout_mode == "split_podcast" and target_aspect_ratio == "9:16":
@@ -236,11 +247,11 @@ class SmartFaceTracker:
                         segments[-1]['end'] = s['t']
                         segments[-1]['items'].append(s)
 
-                # Smooth short segments (< 0.9s) to prevent jarring camera cuts
+                # Smooth short segment blips (< 1.2s) to prevent jarring camera cuts
                 smoothed: List[Dict[str, Any]] = []
                 for seg in segments:
                     dur = seg['end'] - seg['start']
-                    if smoothed and dur < 0.9:
+                    if smoothed and dur < 1.2:
                         smoothed[-1]['end'] = seg['end']
                         smoothed[-1]['items'].extend(seg['items'])
                     elif smoothed and smoothed[-1]['mode'] == seg['mode']:
@@ -259,35 +270,43 @@ class SmartFaceTracker:
 
                 single_w = int(src_height * (9.0 / 16.0))
                 if single_w % 2 != 0: single_w -= 1
-                
-                dual_w = int(min(src_width * 0.48, src_height * 0.85 * (9.0 / 8.0)))
-                if dual_w % 2 != 0: dual_w -= 1
-                dual_h = int(dual_w / (9.0 / 8.0))
-                if dual_h % 2 != 0: dual_h -= 1
+
+                def _compute_dual_crops(items: List[Dict[str, Any]]):
+                    l_pts = [it['left'] for it in items if it.get('left')]
+                    r_pts = [it['right'] for it in items if it.get('right')]
+                    l_x = int(np.median([p[0] for p in l_pts])) if l_pts else int(src_width * 0.25)
+                    l_y = int(np.median([p[1] for p in l_pts])) if l_pts else int(src_height * 0.35)
+                    r_x = int(np.median([p[0] for p in r_pts])) if r_pts else int(src_width * 0.75)
+                    r_y = int(np.median([p[1] for p in r_pts])) if r_pts else int(src_height * 0.35)
+
+                    max_w = min(src_width * 0.52, src_height * 0.82 * (9.0 / 8.0))
+                    avail_w_host = max(200, 2 * l_x)
+                    avail_w_guest = max(200, 2 * (src_width - r_x))
+                    target_w = int(min(max_w, max(avail_w_host, avail_w_guest, 450)))
+                    if target_w % 2 != 0: target_w -= 1
+                    target_h = int(target_w / (9.0 / 8.0))
+                    if target_h % 2 != 0: target_h -= 1
+
+                    lx = int(np.clip(l_x - target_w // 2, 0, src_width - target_w))
+                    ly = int(np.clip(l_y - int(target_h * 0.35), 0, src_height - target_h))
+                    rx = int(np.clip(r_x - target_w // 2, 0, src_width - target_w))
+                    ry = int(np.clip(r_y - int(target_h * 0.35), 0, src_height - target_h))
+                    if lx % 2 != 0: lx -= 1
+                    if ly % 2 != 0: ly -= 1
+                    if rx % 2 != 0: rx -= 1
+                    if ry % 2 != 0: ry -= 1
+                    return target_w, target_h, lx, ly, rx, ry
 
                 n_seg = len(smoothed)
                 if n_seg == 1:
                     seg = smoothed[0]
                     m = seg['mode']
                     if m == 'dual':
-                        l_pts = [it['left'] for it in seg['items'] if it.get('left')]
-                        r_pts = [it['right'] for it in seg['items'] if it.get('right')]
-                        l_x = int(np.median([p[0] for p in l_pts])) if l_pts else int(src_width * 0.25)
-                        l_y = int(np.median([p[1] for p in l_pts])) if l_pts else int(src_height * 0.35)
-                        r_x = int(np.median([p[0] for p in r_pts])) if r_pts else int(src_width * 0.75)
-                        r_y = int(np.median([p[1] for p in r_pts])) if r_pts else int(src_height * 0.35)
-                        lx = int(np.clip(l_x - dual_w // 2, 0, int(mid_x) - dual_w))
-                        ly = int(np.clip(l_y - int(dual_h * 0.35), 0, src_height - dual_h))
-                        rx = int(np.clip(r_x - dual_w // 2, int(mid_x), src_width - dual_w))
-                        ry = int(np.clip(r_y - int(dual_h * 0.35), 0, src_height - dual_h))
-                        if lx % 2 != 0: lx -= 1
-                        if ly % 2 != 0: ly -= 1
-                        if rx % 2 != 0: rx -= 1
-                        if ry % 2 != 0: ry -= 1
+                        dw, dh, lx, ly, rx, ry = _compute_dual_crops(seg['items'])
                         split_filter = (
                             f"[0:v]split=2[top_src][bot_src];"
-                            f"[top_src]crop={dual_w}:{dual_h}:{lx}:{ly},scale=1080:960,setsar=1[top];"
-                            f"[bot_src]crop={dual_w}:{dual_h}:{rx}:{ry},scale=1080:960,setsar=1[bot];"
+                            f"[top_src]crop={dw}:{dh}:{lx}:{ly},scale=1080:960,setsar=1[top];"
+                            f"[bot_src]crop={dw}:{dh}:{rx}:{ry},scale=1080:960,setsar=1[bot];"
                             f"[top][bot]vstack=inputs=2,setsar=1,format=yuv420p"
                         )
                     elif m == 'single':
@@ -309,23 +328,10 @@ class SmartFaceTracker:
                         t_e = seg['end']
                         m = seg['mode']
                         if m == 'dual':
-                            l_pts = [it['left'] for it in seg['items'] if it.get('left')]
-                            r_pts = [it['right'] for it in seg['items'] if it.get('right')]
-                            l_x = int(np.median([p[0] for p in l_pts])) if l_pts else int(src_width * 0.25)
-                            l_y = int(np.median([p[1] for p in l_pts])) if l_pts else int(src_height * 0.35)
-                            r_x = int(np.median([p[0] for p in r_pts])) if r_pts else int(src_width * 0.75)
-                            r_y = int(np.median([p[1] for p in r_pts])) if r_pts else int(src_height * 0.35)
-                            lx = int(np.clip(l_x - dual_w // 2, 0, int(mid_x) - dual_w))
-                            ly = int(np.clip(l_y - int(dual_h * 0.35), 0, src_height - dual_h))
-                            rx = int(np.clip(r_x - dual_w // 2, int(mid_x), src_width - dual_w))
-                            ry = int(np.clip(r_y - int(dual_h * 0.35), 0, src_height - dual_h))
-                            if lx % 2 != 0: lx -= 1
-                            if ly % 2 != 0: ly -= 1
-                            if rx % 2 != 0: rx -= 1
-                            if ry % 2 != 0: ry -= 1
+                            dw, dh, lx, ly, rx, ry = _compute_dual_crops(seg['items'])
                             filter_parts.append(f'[s{i}]trim=start={t_s}:end={t_e},setpts=PTS-STARTPTS,split=2[ts{i}][bs{i}]')
-                            filter_parts.append(f'[ts{i}]crop={dual_w}:{dual_h}:{lx}:{ly},scale=1080:960,setsar=1[top{i}]')
-                            filter_parts.append(f'[bs{i}]crop={dual_w}:{dual_h}:{rx}:{ry},scale=1080:960,setsar=1[bot{i}]')
+                            filter_parts.append(f'[ts{i}]crop={dw}:{dh}:{lx}:{ly},scale=1080:960,setsar=1[top{i}]')
+                            filter_parts.append(f'[bs{i}]crop={dw}:{dh}:{rx}:{ry},scale=1080:960,setsar=1[bot{i}]')
                             filter_parts.append(f'[top{i}][bot{i}]vstack=inputs=2,setsar=1[v{i}]')
                         elif m == 'single':
                             c_xs = [it['primary_x'] for it in seg['items'] if 'primary_x' in it]
