@@ -20,6 +20,7 @@ def is_client_rendered_job(job_doc: Dict[str, Any]) -> bool:
         job_doc.get("videoId") == "client_render"
         or job_doc.get("channel") == "Local Device"
         or job_doc.get("renderMode") == "client"
+        or job_doc.get("origin") == "app"
     )
 
 @router.get("")
@@ -53,13 +54,15 @@ async def list_admin_jobs(
                         "$or": [
                             {"videoId": "client_render"},
                             {"channel": "Local Device"},
-                            {"renderMode": "client"}
+                            {"renderMode": "client"},
+                            {"origin": "app"}
                         ]
                     })
                 elif m == "cloud":
                     and_conditions.append({"videoId": {"$ne": "client_render"}})
                     and_conditions.append({"channel": {"$ne": "Local Device"}})
                     and_conditions.append({"renderMode": {"$ne": "client"}})
+                    and_conditions.append({"origin": {"$ne": "app"}})
             if search:
                 s = re.escape(search.strip())
                 and_conditions.append({

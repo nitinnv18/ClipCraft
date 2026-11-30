@@ -1,22 +1,57 @@
 import uuid
 import os
+import asyncio
 import httpx
-from datetime import datetime, timedelta
-from typing import Optional, Dict, Any, List
-from fastapi import APIRouter, HTTPException, UploadFile, File, Form, Request, status
-from pydantic import BaseModel
+from datetime import datetime
+from typing import Optional, Dict, Any, List, Literal
+from fastapi import APIRouter, HTTPException, UploadFile, File, Form, Query, Request, Depends
+from pydantic import BaseModel, Field
 
 from app.db.mongodb import get_database
 from app.core.utils import format_iso_utc, utc_now
 from app.core.logging import logger
+from app.core.security import decode_access_token
+from app.core.http_client import get_http_client
+from app.core.config import settings
+from app.api.auth import get_current_user
+from app.middleware.rate_limit import limiter, AUTH_LIMIT
+from app.models.user import UserResponse
 from app.models.license import LicenseActivateRequest
-from app.providers.ai.groq_provider import GroqProvider
+from app.providers.ai.groq_provider import GroqProvider, get_groq_semaphore
 from app.services.ranking_engine import ClipRankingEngine
 
 router = APIRouter(prefix="/desktop", tags=["Desktop App Integration"])
 
+
+async def verify_desktop_client(request: Request) -> Dict[str, Any]:
+    """Authenticates Desktop API requests via JWT Bearer token OR active non-expired License+HWID headers."""
+    db = get_database()
+    auth_header = request.headers.get("Authorization", "")
+    if auth_header.startswith("Bearer "):
+        token = auth_header[7:].strip()
+        payload = decode_access_token(token)
+        if payload and payload.get("sub"):
+            user_id = payload.get("sub")
+            if db is not None:
+                user_doc = await db.users.find_one({"_id": user_id}, {"status": 1, "email": 1})
+                if not user_doc or user_doc.get("status") == "suspended":
+                    raise HTTPException(status_code=403, detail="Account not found or suspended.")
+            return {"type": "jwt", "userId": user_id, "email": payload.get("email")}
+
+    lic_key = request.headers.get("X-License-Key", "").strip().upper()
+    hwid = request.headers.get("X-HWID", "").strip()
+    if lic_key and hwid and db is not None:
+        lic = await db.licenses.find_one({"licenseKey": lic_key, "status": "active"})
+        if lic and hwid in (lic.get("boundHwids") or []):
+            expires_at = lic.get("expiresAt")
+            if expires_at and isinstance(expires_at, datetime) and expires_at < utc_now():
+                raise HTTPException(status_code=403, detail="This license key has expired.")
+            return {"type": "license", "licenseKey": lic_key, "hwid": hwid, "email": lic.get("userEmail")}
+
+    raise HTTPException(status_code=401, detail="Desktop authentication or active license required.")
+
 class DesktopJobSyncRequest(BaseModel):
-    id: Optional[str] = None
+    id: Optional[str] = Field(None, pattern=r"^[a-zA-Z0-9_-]{4,64}$")
     title: str
     fileName: Optional[str] = None
     duration: float
@@ -30,7 +65,8 @@ class DesktopJobSyncRequest(BaseModel):
 
 # 1. License Activation Gate for Desktop PC
 @router.post("/license/activate")
-async def activate_desktop_license(req: LicenseActivateRequest) -> Dict[str, Any]:
+@limiter.limit(AUTH_LIMIT)
+async def activate_desktop_license(req: LicenseActivateRequest, request: Request) -> Dict[str, Any]:
     key = req.licenseKey.strip().upper()
     hwid = req.hwid.strip()
     now = utc_now()
@@ -76,6 +112,21 @@ async def activate_desktop_license(req: LicenseActivateRequest) -> Dict[str, Any
                     {"$set": {"lastVerifiedAt": now}}
                 )
 
+            # Sync user tier, licenseKey, and origin="app" in db.users so Admin Panel reflects verified app users
+            lic_email = (lic.get("userEmail") or "").strip().lower()
+            if lic_email:
+                await db.users.update_one(
+                    {"email": lic_email},
+                    {
+                        "$set": {
+                            "tier": lic.get("tier", "Studio Pro"),
+                            "origin": "app",
+                            "licenseKey": key,
+                            "updatedAt": now,
+                        }
+                    }
+                )
+
             return {
                 "success": True,
                 "license": {
@@ -95,9 +146,68 @@ async def activate_desktop_license(req: LicenseActivateRequest) -> Dict[str, Any
 
     raise HTTPException(status_code=503, detail="Database connection unavailable. Please check backend connection.")
 
+# 1b. Silent Online License Heartbeat / Revocation Check
+@router.post("/license/verify")
+@limiter.limit(AUTH_LIMIT)
+async def verify_desktop_license(req: LicenseActivateRequest, request: Request) -> Dict[str, Any]:
+    key = req.licenseKey.strip().upper()
+    hwid = req.hwid.strip()
+    now = utc_now()
+    db = get_database()
+
+    if db is None:
+        raise HTTPException(status_code=503, detail="Database unavailable.")
+
+    lic = await db.licenses.find_one({"licenseKey": key})
+    if not lic:
+        raise HTTPException(status_code=404, detail="License key not found or deleted.")
+
+    if lic.get("status") == "revoked":
+        raise HTTPException(status_code=403, detail="This license key has been revoked by administration.")
+
+    expires_at = lic.get("expiresAt")
+    if expires_at and isinstance(expires_at, datetime) and expires_at < now:
+        raise HTTPException(status_code=403, detail="This license key has expired.")
+
+    bound_hwids: List[str] = lic.get("boundHwids") or []
+    if hwid not in bound_hwids:
+        raise HTTPException(
+            status_code=403,
+            detail="Hardware binding was reset by admin. Please re-activate your license key."
+        )
+
+    await db.licenses.update_one(
+        {"_id": lic["_id"]},
+        {"$set": {"lastVerifiedAt": now}}
+    )
+    lic_email = (lic.get("userEmail") or "").strip().lower()
+    if lic_email:
+        await db.users.update_one(
+            {"email": lic_email},
+            {
+                "$set": {
+                    "tier": lic.get("tier", "Studio Pro"),
+                    "origin": "app",
+                    "licenseKey": key,
+                    "updatedAt": now,
+                }
+            }
+        )
+    return {
+        "success": True,
+        "status": "active",
+        "tier": lic.get("tier", "Studio Pro"),
+        "expiresAt": format_iso_utc(expires_at),
+    }
+
 @router.get("/license/user")
-async def get_user_active_license(email: str = Query(..., description="User Email")) -> Dict[str, Any]:
+async def get_user_active_license(
+    email: str = Query(..., description="User Email"),
+    current_user: UserResponse = Depends(get_current_user)
+) -> Dict[str, Any]:
     clean_email = email.strip().lower()
+    if clean_email != current_user.email.strip().lower():
+        raise HTTPException(status_code=403, detail="Forbidden: cannot query another user's license.")
     db = get_database()
     if db is not None:
         try:
@@ -120,6 +230,61 @@ async def get_user_active_license(email: str = Query(..., description="User Emai
             logger.error(f"Error querying active license for user: {e}")
     return {"success": False, "message": "No active license found for this user."}
 
+async def _translate_segments_groq(
+    segs: List[Dict[str, Any]],
+    target_language: str
+) -> List[Dict[str, Any]]:
+    if not segs or not target_language or target_language == "auto" or not settings.GROQ_API_KEY:
+        return segs
+
+    if target_language == "hi":
+        instruction = "Translate every segment into natural conversational Hindi in Devanagari script (हिंदी)."
+    elif target_language == "hinglish":
+        instruction = "Convert/translate every segment into natural creator-style Roman Hinglish (Hindi in English/Latin letters, e.g. 'Toh bhai aaj hum log yeh try karne wale hain'). NEVER use Devanagari script."
+    elif target_language == "en":
+        instruction = "Translate every segment into natural, punchy English. NEVER use Devanagari or non-Latin scripts."
+    else:
+        return segs
+
+    import json
+    texts = [str(s.get("text", "")).strip() for s in segs]
+    client = await get_http_client()
+    async with get_groq_semaphore():
+        for model in ("openai/gpt-oss-120b", "openai/gpt-oss-20b", settings.GROQ_CHAT_MODEL):
+            try:
+                resp = await client.post(
+                    "https://api.groq.com/openai/v1/chat/completions",
+                    headers={
+                        "Authorization": f"Bearer {settings.GROQ_API_KEY}",
+                        "Content-Type": "application/json",
+                    },
+                    json={
+                        "model": model,
+                        "temperature": 0.2,
+                        "messages": [
+                            {
+                                "role": "system",
+                                "content": f"You are a professional subtitle translator. {instruction} Return ONLY valid JSON {{\"texts\": [...]}} with exact length {len(texts)}."
+                            },
+                            {"role": "user", "content": json.dumps({"texts": texts})},
+                        ],
+                        "response_format": {"type": "json_object"},
+                    },
+                    timeout=30.0,
+                )
+                if resp.status_code == 200:
+                    content = resp.json()["choices"][0]["message"]["content"]
+                    parsed = json.loads(content)
+                    out_texts = parsed.get("texts")
+                    if isinstance(out_texts, list) and len(out_texts) == len(segs):
+                        return [{**s, "text": str(out_texts[i]).strip()} for i, s in enumerate(segs)]
+                elif resp.status_code == 429:
+                    await asyncio.sleep(1.5)
+            except Exception as e:
+                logger.debug(f"Backend segment translation notice ({model}): {e}")
+    return segs
+
+
 # 2. Ultra-Fast Groq AI Moment Detection for Desktop App
 @router.post("/detect-moments")
 async def detect_desktop_viral_moments(
@@ -129,18 +294,35 @@ async def detect_desktop_viral_moments(
     clipCount: int = Form(5),
     minDuration: int = Form(15),
     maxDuration: int = Form(60),
-    language: Optional[str] = Form("auto")
+    language: Optional[str] = Form("auto"),
+    _client: Dict[str, Any] = Depends(verify_desktop_client),
 ) -> Dict[str, Any]:
     """Extracts viral dialogue hooks and timestamps using Groq Whisper + Llama 3.3 for Desktop GPU Slicing."""
     groq_provider = GroqProvider()
     segments = []
 
     if file and file.filename:
+        MAX_AUDIO_BYTES = 25 * 1024 * 1024  # 25 MB Groq Whisper max audio limit
+        chunks: List[bytes] = []
+        total_read = 0
         try:
-            audio_bytes = await file.read()
+            while True:
+                chunk = await file.read(1024 * 1024)
+                if not chunk:
+                    break
+                total_read += len(chunk)
+                if total_read > MAX_AUDIO_BYTES:
+                    raise HTTPException(
+                        status_code=413,
+                        detail="Audio file exceeds the 25 MB limit for AI moment detection."
+                    )
+                chunks.append(chunk)
+            audio_bytes = b"".join(chunks)
             if len(audio_bytes) > 0:
                 logger.info(f"Desktop requesting Groq Whisper transcription for {len(audio_bytes)} bytes audio...")
                 segments = await groq_provider.transcribe_audio_bytes(audio_bytes, file.filename, language=language)
+        except HTTPException:
+            raise
         except Exception as e:
             logger.warning(f"Notice during audio read/transcribe: {e}")
         finally:
@@ -163,9 +345,15 @@ async def detect_desktop_viral_moments(
         max_duration=maxDuration
     )
 
+    slice_seg_lists = [[s for s in segments if s.get("end", 0) > c.start and s.get("start", 0) < c.end] for c in ranked]
+    if language and language != "auto":
+        slice_seg_lists = await asyncio.gather(*[
+            _translate_segments_groq(segs, language) if segs else asyncio.sleep(0, result=[])
+            for segs in slice_seg_lists
+        ])
+
     slices = []
-    for c in ranked:
-        slice_segments = [s for s in segments if s.get("end", 0) > c.start and s.get("start", 0) < c.end]
+    for c, slice_segments in zip(ranked, slice_seg_lists):
         slices.append({
             "startTime": round(c.start, 2),
             "duration": round(max(10.0, c.end - c.start), 2),
@@ -178,13 +366,17 @@ async def detect_desktop_viral_moments(
     return {
         "success": True,
         "slices": slices,
+        "transcript": segments,
         "clipCount": len(slices),
         "source": "groq_ai"
     }
 
 # 3. Synchronize Desktop Completed Job to Database & Admin Panel
 @router.post("/jobs/sync")
-async def sync_desktop_job(req: DesktopJobSyncRequest) -> Dict[str, Any]:
+async def sync_desktop_job(
+    req: DesktopJobSyncRequest,
+    _client: Dict[str, Any] = Depends(verify_desktop_client),
+) -> Dict[str, Any]:
     job_id = req.id or f"desktop_job_{uuid.uuid4().hex[:10]}"
     now = utc_now()
     db = get_database()
@@ -202,6 +394,9 @@ async def sync_desktop_job(req: DesktopJobSyncRequest) -> Dict[str, Any]:
         "userEmail": req.userEmail or "desktop_user@clipcraft.app",
         "userId": req.hwid or "desktop_client",
         "origin": "app",  # EXPLICITLY TAGGED AS APP
+        "renderMode": "client",
+        "channel": "Local Device",
+        "videoId": "client_render",
         "status": req.status or "completed",
         "stage": "completed",
         "progress": 100,
@@ -230,8 +425,9 @@ async def sync_desktop_job(req: DesktopJobSyncRequest) -> Dict[str, Any]:
 # 4. In-App Auto-Update Proxy (Supports 100% PRIVATE GitHub Repositories)
 @router.get("/updates/latest")
 async def check_desktop_update(
-    platform: str = "mac",
-    currentVersion: str = "1.0.0"
+    platform: Literal["mac", "win"] = "mac",
+    currentVersion: str = "1.0.0",
+    _client: Dict[str, Any] = Depends(verify_desktop_client),
 ) -> Dict[str, Any]:
     """Secure Proxy for Desktop App In-App Updates.
     Allows repository to stay 100% PRIVATE while delivering updates seamlessly.
@@ -244,36 +440,36 @@ async def check_desktop_update(
         headers["Authorization"] = f"Bearer {github_token}"
 
     try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            resp = await client.get(f"https://api.github.com/repos/{repo}/releases/latest", headers=headers)
-            if resp.status_code == 200:
-                data = resp.json()
-                latest_tag = (data.get("tag_name") or "").lstrip("v")
-                
-                # Match appropriate binary for target OS
-                assets = data.get("assets", [])
-                target_asset = None
-                for a in assets:
-                    name = a.get("name", "").lower()
-                    if platform == "mac" and (name.endswith(".dmg") or name.endswith(".zip")):
-                        target_asset = a
-                        break
-                    elif platform == "win" and name.endswith(".exe"):
-                        target_asset = a
-                        break
+        client = await get_http_client()
+        resp = await client.get(f"https://api.github.com/repos/{repo}/releases/latest", headers=headers, timeout=10.0)
+        if resp.status_code == 200:
+            data = resp.json()
+            latest_tag = (data.get("tag_name") or "").lstrip("v")
 
-                has_update = bool(latest_tag and latest_tag != currentVersion)
+            # Match appropriate binary for target OS
+            assets = data.get("assets", [])
+            target_asset = None
+            for a in assets:
+                name = a.get("name", "").lower()
+                if platform == "mac" and (name.endswith(".dmg") or name.endswith(".zip")):
+                    target_asset = a
+                    break
+                elif platform == "win" and name.endswith(".exe"):
+                    target_asset = a
+                    break
 
-                return {
-                    "hasUpdate": has_update,
-                    "latestVersion": latest_tag,
-                    "currentVersion": currentVersion,
-                    "releaseName": data.get("name") or f"Version {latest_tag}",
-                    "releaseNotes": data.get("body") or "Performance improvements & bug fixes.",
-                    "downloadUrl": target_asset.get("browser_download_url") if target_asset else (data.get("html_url") or ""),
-                    "fileName": target_asset.get("name") if target_asset else f"ClipCraft-{latest_tag}.{'dmg' if platform == 'mac' else 'exe'}",
-                    "fileSize": target_asset.get("size") if target_asset else 0,
-                }
+            has_update = bool(latest_tag and latest_tag != currentVersion)
+
+            return {
+                "hasUpdate": has_update,
+                "latestVersion": latest_tag,
+                "currentVersion": currentVersion,
+                "releaseName": data.get("name") or f"Version {latest_tag}",
+                "releaseNotes": data.get("body") or "Performance improvements & bug fixes.",
+                "downloadUrl": target_asset.get("browser_download_url") if target_asset else (data.get("html_url") or ""),
+                "fileName": target_asset.get("name") if target_asset else f"ClipCraft-{latest_tag}.{'dmg' if platform == 'mac' else 'exe'}",
+                "fileSize": target_asset.get("size") if target_asset else 0,
+            }
     except Exception as e:
         logger.warning(f"Notice during update proxy check: {e}")
 

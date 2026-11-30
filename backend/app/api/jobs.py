@@ -1,7 +1,6 @@
 import os
 import uuid
 import anyio
-from datetime import datetime
 from typing import List, Optional
 from pydantic import BaseModel, Field, model_validator
 from fastapi import APIRouter, HTTPException, Depends, BackgroundTasks, Request, UploadFile, File, Form, Query, status
@@ -453,20 +452,22 @@ async def sync_client_job(
         "clips": formatted_clips
     }
 
-    memory_store.set_job(job_id, job_doc)
-
     db = get_database()
     if db is not None:
         try:
+            from pymongo import UpdateOne
             mongo_doc = dict(job_doc)
             mongo_doc["status"] = status_str
             mongo_doc["stage"] = stage_str
             mongo_doc["settings"] = job_settings.model_dump()
             await db.jobs.update_one({"_id": job_id}, {"$set": mongo_doc}, upsert=True)
-            for c in formatted_clips:
-                await db.clips.update_one({"_id": c["_id"]}, {"$set": c}, upsert=True)
+            if formatted_clips:
+                ops = [UpdateOne({"_id": c["_id"]}, {"$set": c}, upsert=True) for c in formatted_clips]
+                await db.clips.bulk_write(ops, ordered=False)
         except Exception as e:
             logger.warning(f"MongoDB client job sync notice: {e}")
+    else:
+        memory_store.set_job(job_id, job_doc)
 
     logger.info(f"Synced client job {job_id} (status: {status_str}, {len(formatted_clips)} clips) for {uemail}")
     return JobResponse(**job_doc)

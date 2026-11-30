@@ -2,7 +2,6 @@ import os
 import shutil
 import uuid
 import asyncio
-from datetime import datetime
 from typing import Dict, Any, Optional
 from pydantic import BaseModel
 from fastapi import APIRouter, Depends, Query
@@ -20,7 +19,7 @@ def _scan_dir(temp_dir: str):
     temp_bytes = 0
     temp_files_count = 0
     if os.path.exists(temp_dir):
-        for root, dirs, files in os.walk(temp_dir):
+        for root, _dirs, files in os.walk(temp_dir):
             for f in files:
                 fp = os.path.join(root, f)
                 try:

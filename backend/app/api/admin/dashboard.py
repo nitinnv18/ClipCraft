@@ -28,34 +28,29 @@ async def get_admin_dashboard_metrics(current_admin: AdminResponse = Depends(get
                     "active": {"$sum": {"$cond": [{"$ne": ["$status", "suspended"]}, 1, 0]}}
                 }}
             ]
-            user_agg = await db.users.aggregate(user_pipeline).to_list(1)
+            import asyncio
+            # Run independent dashboard queries concurrently
+            user_agg, job_agg, total_clips, recent_raw, app_jobs, app_users, total_licenses, failed_raw = await asyncio.gather(
+                db.users.aggregate(user_pipeline).to_list(1),
+                db.jobs.aggregate(job_pipeline).to_list(1),
+                db.clips.count_documents({}),
+                db.jobs.find(
+                    {},
+                    {"_id": 1, "userId": 1, "userEmail": 1, "title": 1, "status": 1, "stage": 1,
+                     "progress": 1, "clipCount": 1, "createdAt": 1, "completedAt": 1, "error": 1}
+                ).sort("createdAt", -1).limit(6).to_list(6),
+                db.jobs.count_documents({"origin": "app"}),
+                db.users.count_documents({"origin": "app"}),
+                db.licenses.count_documents({}),
+                db.jobs.find(
+                    {"status": {"$in": ["failed", "error"]}},
+                    {"_id": 1, "error": 1, "updatedAt": 1, "createdAt": 1}
+                ).sort("updatedAt", -1).limit(5).to_list(5),
+            )
+
             user_kpis = user_agg[0] if user_agg else {"total": 0, "active": 0}
             total_users = user_kpis.get("total", 0)
             active_users = user_kpis.get("active", 0)
-
-            # --- Job KPIs ---
-            job_pipeline = [
-                {"$facet": {
-                    "byStatus": [
-                        {"$group": {"_id": "$status", "count": {"$sum": 1}}}
-                    ],
-                    "today": [
-                        {"$match": {"createdAt": {"$gte": today_start}}},
-                        {"$count": "count"}
-                    ],
-                    "avgDuration": [
-                        {"$match": {"status": "completed", "completedAt": {"$exists": True, "$ne": None}, "createdAt": {"$exists": True, "$ne": None}}},
-                        {"$project": {
-                            "turnaroundSec": {
-                                "$divide": [{"$subtract": ["$completedAt", "$createdAt"]}, 1000]
-                            }
-                        }},
-                        {"$match": {"turnaroundSec": {"$gt": 0, "$lte": 7200}}},
-                        {"$group": {"_id": None, "avg": {"$avg": "$turnaroundSec"}}}
-                    ]
-                }}
-            ]
-            job_agg = await db.jobs.aggregate(job_pipeline).to_list(1)
             job_facet = job_agg[0] if job_agg else {}
 
             by_status: Dict[str, int] = {}
@@ -72,16 +67,6 @@ async def get_admin_dashboard_metrics(current_admin: AdminResponse = Depends(get
             )
             avg_agg = job_facet.get("avgDuration", [{}])
             avg_processing_time_sec = avg_agg[0].get("avg", 45.0) if avg_agg else 45.0
-
-            # --- Clips KPI ---
-            total_clips = await db.clips.count_documents({})
-
-            # --- Recent Jobs (top 6 with user email lookup) ---
-            recent_raw = await db.jobs.find(
-                {},
-                {"_id": 1, "userId": 1, "userEmail": 1, "title": 1, "status": 1, "stage": 1,
-                 "progress": 1, "clipCount": 1, "createdAt": 1, "completedAt": 1, "error": 1}
-            ).sort("createdAt", -1).limit(6).to_list(6)
 
             # Collect unique user IDs and batch-fetch emails
             user_ids = list({str(j.get("userId")) for j in recent_raw if j.get("userId")})
@@ -110,17 +95,8 @@ async def get_admin_dashboard_metrics(current_admin: AdminResponse = Depends(get
                     "error": j.get("error")
                 })
 
-            app_jobs = await db.jobs.count_documents({"origin": "app"})
             web_jobs = total_jobs - app_jobs
-            app_users = await db.users.count_documents({"origin": "app"})
             web_users = total_users - app_users
-            total_licenses = await db.licenses.count_documents({})
-
-            # --- Recent Errors ---
-            failed_raw = await db.jobs.find(
-                {"status": {"$in": ["failed", "error"]}},
-                {"_id": 1, "error": 1, "updatedAt": 1, "createdAt": 1}
-            ).sort("updatedAt", -1).limit(5).to_list(5)
 
             recent_errors = [
                 {

@@ -91,10 +91,6 @@ class MemoryStore:
             self.admins[admin_id].update(updates)
             self.admins[admin_id]["updatedAt"] = datetime.utcnow()
 
-    def delete_admin(self, admin_id: str):
-        if admin_id in self.admins:
-            del self.admins[admin_id]
-
     # --- Jobs ---
     def get_job(self, job_id: str) -> Optional[Dict[str, Any]]:
         return self.jobs.get(job_id)
@@ -152,17 +148,6 @@ class MemoryStore:
         return list(self.audit_logs)[:limit]
 
     # --- System Logs ---
-    def add_system_log(self, level: str, service: str, message: str, metadata: Dict[str, Any] = None):
-        entry = {
-            "id": f"log_{len(self.system_logs) + 1}",
-            "level": level,
-            "service": service,
-            "message": message,
-            "metadata": metadata or {},
-            "timestamp": datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
-        }
-        self.system_logs.appendleft(entry)
-
     def get_system_logs(self, level: Optional[str] = None, service: Optional[str] = None, limit: int = 100) -> List[Dict[str, Any]]:
         results = list(self.system_logs)
         if level:

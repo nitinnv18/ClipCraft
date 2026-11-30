@@ -16,8 +16,6 @@ import {
   Ban,
   CheckCircle2,
   Trash2,
-  Cpu,
-  Laptop,
   ChevronLeft,
   ChevronRight,
   ChevronDown,

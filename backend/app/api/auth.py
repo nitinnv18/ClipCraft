@@ -46,26 +46,6 @@ async def get_current_user(
     return user
 
 
-async def get_current_user_optional(
-    request: Request,
-    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security)
-) -> Optional[UserResponse]:
-    token = credentials.credentials if credentials else request.cookies.get("clipcraft_token")
-    if not token:
-        return None
-    try:
-        payload = decode_access_token(token)
-        if not payload or "sub" not in payload:
-            return None
-        user_id = payload["sub"]
-        user = await auth_service.get_user_by_id(user_id)
-        if user and getattr(user, "status", "active") == "suspended":
-            return None
-        return user
-    except Exception:
-        return None
-
-
 @router.post("/register", response_model=TokenResponse)
 @limiter.limit(AUTH_LIMIT)
 async def register(req: UserCreate, request: Request, response: Response):
@@ -74,8 +54,8 @@ async def register(req: UserCreate, request: Request, response: Response):
             email=req.email,
             password=req.password,
             origin=req.origin or "web",
-            tier=req.tier or "free",
-            license_key=req.licenseKey
+            tier="free",
+            license_key=None
         )
         logger.info(f"Registered new user: {req.email} ({user_res.id}) [origin={user_res.origin}]")
         response.set_cookie(
@@ -114,7 +94,14 @@ async def login(req: UserLogin, request: Request, response: Response):
         max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
         path="/"
     )
-    return TokenResponse(access_token=token, user=user_res)
+    license_data = None
+    if user_res.licenseKey:
+        license_data = {
+            "licenseKey": user_res.licenseKey,
+            "tier": user_res.tier,
+            "status": "active"
+        }
+    return TokenResponse(access_token=token, user=user_res, license=license_data)
 
 
 @router.post("/logout")

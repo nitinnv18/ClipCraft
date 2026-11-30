@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { adminApi } from "@/lib/adminApi";
 import { logger } from "@/lib/logger";
 import { AdminStorageData } from "@/types/admin";

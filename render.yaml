@@ -21,6 +21,8 @@ services:
           property: connectionString
       - key: ENVIRONMENT
         value: production
+      - key: ENABLE_INPROCESS_WORKER
+        value: "false"
       - key: STORAGE_MODE
         value: cloud
       - key: MONGODB_URI
@@ -63,6 +65,8 @@ services:
           property: connectionString
       - key: ENVIRONMENT
         value: production
+      - key: ENABLE_INPROCESS_WORKER
+        value: "false"
       - key: STORAGE_MODE
         value: cloud
       - key: MONGODB_URI

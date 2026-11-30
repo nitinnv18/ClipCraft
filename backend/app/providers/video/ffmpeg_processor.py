@@ -9,14 +9,12 @@ from app.core.config import settings
 from app.core.logging import logger
 from app.core.utils import extract_youtube_id
 from app.providers.base import BaseVideoProcessor
+from app.services.face_tracker import SmartFaceTracker
+from app.services.subtitle_engine import SubtitleEngine
 
 class FFmpegVideoProcessor(BaseVideoProcessor):
     def __init__(self):
         os.makedirs(settings.TEMP_STORAGE_DIR, exist_ok=True)
-
-    @staticmethod
-    def extract_video_id(url_or_id: str) -> Optional[str]:
-        return extract_youtube_id(url_or_id)
 
     def _get_base_ydl_opts(self, client_ip: Optional[str] = None) -> Dict[str, Any]:
         """Return robust yt-dlp extractor options supporting mobile Android/iOS YouTube player APIs."""
@@ -66,7 +64,7 @@ class FFmpegVideoProcessor(BaseVideoProcessor):
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE
             )
-            stdout, stderr = await asyncio.wait_for(process.communicate(), timeout=30.0)
+            stdout, _ = await asyncio.wait_for(process.communicate(), timeout=30.0)
             if process.returncode == 0:
                 data = json.loads(stdout.decode("utf-8"))
                 duration = float(data.get("format", {}).get("duration", 0.0))
@@ -105,7 +103,7 @@ class FFmpegVideoProcessor(BaseVideoProcessor):
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE
         )
-        stdout, stderr = await asyncio.wait_for(process.communicate(), timeout=120.0)
+        _, stderr = await asyncio.wait_for(process.communicate(), timeout=120.0)
         if process.returncode != 0 or not os.path.exists(output_audio_path):
             raise RuntimeError(f"FFmpeg audio extraction failed: {stderr.decode('utf-8', errors='ignore')}")
         return output_audio_path
@@ -131,7 +129,7 @@ class FFmpegVideoProcessor(BaseVideoProcessor):
 
     async def get_video_info(self, youtube_url: str, client_ip: Optional[str] = None) -> Dict[str, Any]:
         """Extract metadata without full download using yt-dlp."""
-        video_id = self.extract_video_id(youtube_url)
+        video_id = extract_youtube_id(youtube_url)
 
         ydl_opts = {
             **self._get_base_ydl_opts(client_ip=client_ip),
@@ -239,7 +237,6 @@ class FFmpegVideoProcessor(BaseVideoProcessor):
         client_ip: Optional[str] = None
     ) -> Dict[str, Any]:
         os.makedirs(output_dir, exist_ok=True)
-        video_id = self.extract_video_id(youtube_url)
         output_template = os.path.join(output_dir, "%(id)s.%(ext)s")
         
         def ydl_progress_hook(d):
@@ -307,7 +304,7 @@ class FFmpegVideoProcessor(BaseVideoProcessor):
             logger.warning(f"Full video pre-download skipped ({dl_err}). Using fast per-clip range streaming...")
             return {
                 "video_path": None,
-                "id": self.extract_video_id(youtube_url),
+                "id": extract_youtube_id(youtube_url),
                 "title": "YouTube Video",
                 "duration": 0.0,
                 "thumbnail": None,
@@ -338,20 +335,12 @@ class FFmpegVideoProcessor(BaseVideoProcessor):
                 if rel_end <= rel_start:
                     continue
 
-                start_str = self._format_srt_time(rel_start)
-                end_str = self._format_srt_time(rel_end)
+                start_str = SubtitleEngine._format_srt_time(rel_start)
+                end_str = SubtitleEngine._format_srt_time(rel_end)
                 text = seg["text"].strip().upper()
                 
                 await f.write(f"{index}\n{start_str} --> {end_str}\n{text}\n\n")
                 index += 1
-
-    @staticmethod
-    def _format_srt_time(seconds: float) -> str:
-        hours = int(seconds // 3600)
-        minutes = int((seconds % 3600) // 60)
-        secs = int(seconds % 60)
-        millis = int((seconds - int(seconds)) * 1000)
-        return f"{hours:02d}:{minutes:02d}:{secs:02d},{millis:03d}"
 
     async def process_clip(
         self,
@@ -411,10 +400,25 @@ class FFmpegVideoProcessor(BaseVideoProcessor):
         is_1080p = source_height >= 1080 or source_width >= 1920
 
         srt_file = None
+        ass_file = None
         filter_complex = []
 
-        # High-Fidelity Crop Scaling: preserve 4K Ultra HD (2160p) & 1080p full resolution
-        if format_ratio == "9:16":
+        # 1. Smart Face Tracking: analyze speaker position in worker thread so asyncio loop never stalls
+        framing_result = None
+        try:
+            framing_result = await asyncio.to_thread(
+                SmartFaceTracker.analyze_clip_framing,
+                video_path=input_file,
+                start_time=seek_offset,
+                duration=duration,
+                target_aspect_ratio=format_ratio
+            )
+        except Exception as ft_err:
+            logger.warning(f"Face tracking analysis notice: {ft_err}")
+
+        if framing_result and framing_result.crop_filter:
+            filter_complex.append(framing_result.crop_filter)
+        elif format_ratio == "9:16":
             if is_4k:
                 filter_complex.append("scale=2160:3840:force_original_aspect_ratio=increase,crop=2160:3840")
             elif is_1080p:
@@ -436,17 +440,22 @@ class FFmpegVideoProcessor(BaseVideoProcessor):
             else:
                 filter_complex.append("scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720")
 
-        # Captions filter if enabled and segments present
+        # 2. Viral Hormozi-Style Dynamic Subtitles (.ass active word highlight)
         if captions and caption_segments:
             base_name = os.path.splitext(os.path.basename(output_clip_path))[0]
-            srt_file = os.path.join(work_dir, f"{base_name}.srt")
-            await self._create_subtitles_file(caption_segments, start_time, end_time, srt_file)
-            
-            escaped_srt = srt_file.replace("\\", "/").replace(":", "\\:").replace("'", "'\\''")
-            sub_fontsize = "18" if is_4k else ("14" if is_1080p else "11")
-            sub_margin = "90" if is_4k else ("60" if is_1080p else "45")
-            sub_style = f"Fontname=Arial,Fontsize={sub_fontsize},PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,MarginV={sub_margin},Bold=1"
-            filter_complex.append(f"subtitles='{escaped_srt}':force_style='{sub_style}'")
+            ass_file = os.path.join(work_dir, f"{base_name}.ass")
+            try:
+                SubtitleEngine.generate_hormozi_ass(
+                    segments=caption_segments,
+                    clip_start=start_time,
+                    clip_end=end_time,
+                    output_ass_path=ass_file,
+                    is_4k=is_4k
+                )
+                escaped_ass = ass_file.replace("\\", "/").replace(":", "\\:").replace("'", "'\\''")
+                filter_complex.append(f"ass='{escaped_ass}'")
+            except Exception as cap_err:
+                logger.warning(f"ASS subtitle generation notice: {cap_err}")
 
         vf_str = ",".join(filter_complex)
 
@@ -480,7 +489,7 @@ class FFmpegVideoProcessor(BaseVideoProcessor):
         )
         try:
             try:
-                stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=300.0)
+                _, stderr = await asyncio.wait_for(proc.communicate(), timeout=300.0)
             except (asyncio.TimeoutError, asyncio.CancelledError):
                 try:
                     proc.kill()
@@ -495,12 +504,13 @@ class FFmpegVideoProcessor(BaseVideoProcessor):
 
             # Extract representative thumbnail
             thumb_offset = seek_offset + min(2.0, duration * 0.15)
+            thumb_vf = filter_complex[0] if (filter_complex and "[" not in filter_complex[0]) else "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920"
             thumb_cmd = [
                 "ffmpeg", "-y",
                 "-ss", str(thumb_offset),
                 "-i", input_file,
                 "-vframes", "1",
-                "-vf", filter_complex[0],
+                "-vf", thumb_vf,
                 "-q:v", "2",
                 output_thumbnail_path
             ]
@@ -522,6 +532,12 @@ class FFmpegVideoProcessor(BaseVideoProcessor):
             if srt_file and os.path.exists(srt_file):
                 try:
                     os.remove(srt_file)
+                except Exception:
+                    pass
+
+            if ass_file and os.path.exists(ass_file):
+                try:
+                    os.remove(ass_file)
                 except Exception:
                     pass
 

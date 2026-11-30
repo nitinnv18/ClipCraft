@@ -1,5 +1,3 @@
-import React from "react";
-
 export default function AdminLoading() {
   return (
     <div className="flex-1 flex flex-col gap-6 animate-pulse p-2">

@@ -1,4 +1,3 @@
-import React from "react";
 import dynamic from "next/dynamic";
 import { LandingNavbar } from "@/components/landing/LandingNavbar";
 import { HeroSection } from "@/components/landing/HeroSection";

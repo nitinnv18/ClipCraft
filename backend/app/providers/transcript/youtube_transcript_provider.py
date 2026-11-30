@@ -30,12 +30,8 @@ def _fetch_transcript_sync(video_id: str):
     return raw_data
 
 class YouTubeTranscriptProvider(BaseTranscriptProvider):
-    @staticmethod
-    def extract_video_id(url_or_id: str) -> Optional[str]:
-        return extract_youtube_id(url_or_id)
-
     async def get_transcript(self, video_id_or_url: str) -> TranscriptResult:
-        video_id = self.extract_video_id(video_id_or_url)
+        video_id = extract_youtube_id(video_id_or_url)
         if not video_id:
             raise ValueError(f"Invalid YouTube URL or Video ID: {video_id_or_url}")
 

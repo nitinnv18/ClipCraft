@@ -256,7 +256,7 @@ class VideoProcessingWorker:
 
             if not (source_video_path and os.path.exists(source_video_path)):
                 last_reported_pct = 65
-                def on_download_progress(pct: int, msg: str):
+                def on_download_progress(pct: int, _msg: str):
                     nonlocal last_reported_pct
                     scaled = 65 + int((pct / 100.0) * 12)
                     if scaled > last_reported_pct:

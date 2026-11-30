@@ -14,3 +14,7 @@ yt-dlp>=2024.11.4
 httpx>=0.27.0
 slowapi>=0.1.9
 anyio>=4.3.0
+# Smart Face Tracking & Computer Vision
+mediapipe>=1.2.0
+opencv-python-headless>=4.10.0
+numpy>=1.26.0

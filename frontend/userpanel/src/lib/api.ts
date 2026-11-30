@@ -44,7 +44,11 @@ class ApiClient {
     }
 
     const url = `${API_BASE}${endpoint.startsWith("/") ? endpoint : `/${endpoint}`}`;
-    const res = await fetch(url, { ...options, headers });
+    const res = await fetch(url, {
+      ...options,
+      headers,
+      signal: options.signal ?? AbortSignal.timeout(15000),
+    });
 
     if (!res.ok) {
       const errorBody = await res.json().catch(() => ({ detail: "An unexpected error occurred" }));
@@ -133,10 +137,12 @@ class ApiClient {
       method: "POST",
       headers,
       body: formData,
+      signal: AbortSignal.timeout(60000),
     });
 
     if (!res.ok) {
-      throw new Error(`Failed to generate plan with audio: ${res.statusText}`);
+      const errBody = await res.json().catch(() => ({ detail: res.statusText }));
+      throw new Error(errBody?.detail || `Failed to generate plan with audio: ${res.statusText}`);
     }
 
     return res.json();

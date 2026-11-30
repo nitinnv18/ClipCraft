@@ -90,7 +90,7 @@ export const FeatureGrid: React.FC = () => {
 
         {/* Feature Grid: 4 columns on lg, 2 on md, 1 on mobile */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-          {features.map((feature, idx) => {
+          {features.map((feature) => {
             const Icon = feature.icon;
             return (
               <div

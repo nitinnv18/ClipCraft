@@ -1,6 +1,5 @@
 from abc import ABC, abstractmethod
 from typing import Dict, Any, List, Optional
-from app.models.clip import ClipCandidate
 
 class TranscriptResult:
     def __init__(self, segments: List[Dict[str, Any]], language: str = "en", is_generated: bool = False):
@@ -12,19 +11,6 @@ class BaseTranscriptProvider(ABC):
     @abstractmethod
     async def get_transcript(self, video_id: str) -> TranscriptResult:
         """Fetch transcript segments for video ID."""
-        pass
-
-class BaseAIProvider(ABC):
-    @abstractmethod
-    async def detect_clips(
-        self,
-        transcript_segments: List[Dict[str, Any]],
-        video_duration: float,
-        target_clip_count: int = 5,
-        min_duration: int = 30,
-        max_duration: int = 60
-    ) -> List[ClipCandidate]:
-        """Analyze transcript and return scored candidate clips."""
         pass
 
 class BaseStorageProvider(ABC):

@@ -2,15 +2,14 @@ import secrets
 import string
 import uuid
 import re
-from datetime import datetime, timedelta, timezone
-from typing import Optional, Dict, Any, List
+from datetime import datetime, timedelta
+from typing import Optional, Dict, Any
 from fastapi import APIRouter, HTTPException, Depends, Query, status
 
 from app.db.mongodb import get_database
-from app.db.memory_store import memory_store
-from app.models.admin import AdminResponse
-from app.api.admin.auth import get_current_admin
-from app.models.license import LicenseCreateRequest, LicenseResponse, LicenseStatus
+from app.models.admin import AdminResponse, AdminRole
+from app.api.admin.auth import get_current_admin, require_roles
+from app.models.license import LicenseCreateRequest
 from app.core.utils import format_iso_utc, utc_now
 from app.core.logging import logger
 
@@ -84,33 +83,18 @@ async def list_licenses(
         except Exception as e:
             logger.error(f"Error fetching licenses from MongoDB: {e}")
 
-    # Memory fallback
     return {
-        "licenses": [
-            {
-                "id": "lic_demo_01",
-                "licenseKey": "CLIP-PRO-STUDIO-DEMO",
-                "userEmail": "admin@clipcraft.app",
-                "tier": "Studio Pro (Certified)",
-                "maxMachines": 5,
-                "boundHwids": [],
-                "status": "active",
-                "notes": "Default Studio Pro Master License",
-                "createdAt": format_iso_utc(now),
-                "expiresAt": format_iso_utc(now + timedelta(days=365)),
-                "lastVerifiedAt": format_iso_utc(now),
-            }
-        ],
-        "total": 1,
+        "licenses": [],
+        "total": 0,
         "page": 1,
         "limit": limit,
-        "pages": 1
+        "pages": 0
     }
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def create_license(
     req: LicenseCreateRequest,
-    current_admin: AdminResponse = Depends(get_current_admin)
+    current_admin: AdminResponse = Depends(require_roles([AdminRole.SUPER_ADMIN, AdminRole.ADMIN]))
 ) -> Dict[str, Any]:
     db = get_database()
     now = utc_now()
@@ -136,6 +120,12 @@ async def create_license(
     if db is not None:
         try:
             await db.licenses.insert_one(license_doc)
+            if req.userEmail:
+                clean_email = req.userEmail.strip().lower()
+                await db.users.update_one(
+                    {"email": clean_email},
+                    {"$set": {"licenseKey": key_str, "tier": req.tier}}
+                )
             logger.info(f"Admin {current_admin.email} generated new License Key {key_str} ({req.tier})")
         except Exception as e:
             logger.error(f"Error inserting license: {e}")
@@ -160,7 +150,7 @@ async def create_license(
 @router.post("/{lic_id}/revoke")
 async def revoke_license(
     lic_id: str,
-    current_admin: AdminResponse = Depends(get_current_admin)
+    current_admin: AdminResponse = Depends(require_roles([AdminRole.SUPER_ADMIN, AdminRole.ADMIN]))
 ) -> Dict[str, Any]:
     db = get_database()
     if db is not None:
@@ -175,7 +165,7 @@ async def revoke_license(
 @router.post("/{lic_id}/activate")
 async def reactivate_license(
     lic_id: str,
-    current_admin: AdminResponse = Depends(get_current_admin)
+    current_admin: AdminResponse = Depends(require_roles([AdminRole.SUPER_ADMIN, AdminRole.ADMIN]))
 ) -> Dict[str, Any]:
     db = get_database()
     if db is not None:
@@ -190,7 +180,7 @@ async def reactivate_license(
 @router.post("/{lic_id}/unbind")
 async def unbind_license_machines(
     lic_id: str,
-    current_admin: AdminResponse = Depends(get_current_admin)
+    current_admin: AdminResponse = Depends(require_roles([AdminRole.SUPER_ADMIN, AdminRole.ADMIN]))
 ) -> Dict[str, Any]:
     db = get_database()
     if db is not None:
@@ -205,7 +195,7 @@ async def unbind_license_machines(
 @router.delete("/{lic_id}")
 async def delete_license(
     lic_id: str,
-    current_admin: AdminResponse = Depends(get_current_admin)
+    current_admin: AdminResponse = Depends(require_roles([AdminRole.SUPER_ADMIN]))
 ) -> Dict[str, Any]:
     db = get_database()
     if db is not None:

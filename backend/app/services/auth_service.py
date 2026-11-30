@@ -91,12 +91,13 @@ class AuthService:
             "updatedAt": now
         }
 
-        memory_store.set_user(user_id, user_doc)
         if db is not None:
             try:
                 await db.users.insert_one(user_doc)
             except Exception as e:
                 logger.warning(f"Failed to persist user to MongoDB: {e}")
+        else:
+            memory_store.set_user(user_id, user_doc)
 
         token = create_access_token(subject=user_id, email=clean_email)
         user_res = UserResponse(
@@ -146,7 +147,31 @@ class AuthService:
         created_at = user_doc.get("createdAt")
         if isinstance(created_at, str):
             created_at = datetime.fromisoformat(created_at)
-        user_res = UserResponse(id=user_doc["_id"], email=user_doc["email"], createdAt=created_at or datetime.utcnow())
+
+        # Retrieve active license key if available
+        license_key = user_doc.get("licenseKey")
+        tier = user_doc.get("tier", "free")
+        if not license_key and db is not None:
+            try:
+                active_lic = await db.licenses.find_one(
+                    {"userEmail": clean_email, "status": "active"},
+                    sort=[("createdAt", -1)]
+                )
+                if active_lic:
+                    license_key = active_lic.get("licenseKey")
+                    tier = active_lic.get("tier", tier)
+            except Exception:
+                pass
+
+        user_res = UserResponse(
+            id=user_doc["_id"],
+            email=user_doc["email"],
+            origin=user_doc.get("origin", "web"),
+            tier=tier,
+            status=user_doc.get("status", "active"),
+            licenseKey=license_key,
+            createdAt=created_at or datetime.utcnow()
+        )
         return token, user_res
 
 auth_service = AuthService()

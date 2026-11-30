@@ -1,6 +1,5 @@
 import os
 import uuid
-from datetime import datetime
 from typing import List, Optional, Dict, Any
 from app.core.config import settings
 from app.db.mongodb import get_database
@@ -50,14 +49,14 @@ class JobService:
             "error": None
         }
 
-        memory_store.set_job(job_id, job_doc)
-
         db = get_database()
         if db is not None:
             try:
                 await db.jobs.insert_one(job_doc)
             except Exception as e:
                 logger.warning(f"DB insert notice: {e}")
+        else:
+            memory_store.set_job(job_id, job_doc)
 
         payload = {
             "jobId": job_id,
@@ -76,8 +75,8 @@ class JobService:
         }
 
         await queue_instance.enqueue_job(job_id, payload)
-        # If Redis queue is offline, execute in-process via background tasks as fallback
-        if not queue_instance.is_connected and background_tasks_handler:
+        # Only run via FastAPI background_tasks if Redis is offline AND in-process worker daemon is disabled
+        if not queue_instance.is_connected and background_tasks_handler and os.getenv("ENABLE_INPROCESS_WORKER", "true").lower() != "true":
             from app.workers.video_worker import worker_instance
             background_tasks_handler.add_task(worker_instance.process_job, job_id, payload)
 
@@ -137,14 +136,14 @@ class JobService:
             "error": None
         }
 
-        memory_store.set_job(job_id, job_doc)
-
         db = get_database()
         if db is not None:
             try:
                 await db.jobs.insert_one(job_doc)
             except Exception as e:
                 logger.warning(f"DB insert notice: {e}")
+        else:
+            memory_store.set_job(job_id, job_doc)
 
         payload = {
             "jobId": job_id,
@@ -166,8 +165,8 @@ class JobService:
         }
 
         await queue_instance.enqueue_job(job_id, payload)
-        # If Redis queue is offline, execute in-process via background tasks as fallback
-        if not queue_instance.is_connected and background_tasks_handler:
+        # Only run via FastAPI background_tasks if Redis is offline AND in-process worker daemon is disabled
+        if not queue_instance.is_connected and background_tasks_handler and os.getenv("ENABLE_INPROCESS_WORKER", "true").lower() != "true":
             from app.workers.video_worker import worker_instance
             background_tasks_handler.add_task(worker_instance.process_job, job_id, payload)
 

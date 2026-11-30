@@ -63,18 +63,39 @@ async def list_users(
                 ])
             }
 
+            # Batch-fetch active licenses by userEmail so verified desktop users always show real tier & origin
+            user_emails = [str(u.get("email", "")).strip().lower() for u in page_users if u.get("email")]
+            active_license_map: Dict[str, Dict[str, Any]] = {}
+            if user_emails:
+                async for lic in db.licenses.find({"userEmail": {"$in": user_emails}, "status": "active"}):
+                    em = str(lic.get("userEmail", "")).strip().lower()
+                    if em:
+                        active_license_map[em] = lic
+
             user_rows = []
             for u in page_users:
                 uid = str(u.get("_id") or u.get("id"))
+                em = str(u.get("email") or "").strip().lower()
                 jc = job_counts.get(uid, 0)
                 cc = clip_counts.get(uid, 0)
+                lic_doc = active_license_map.get(em)
+                resolved_tier = u.get("tier", "free")
+                resolved_origin = u.get("origin", "web")
+                resolved_key = u.get("licenseKey")
+                if lic_doc:
+                    if not resolved_key:
+                        resolved_key = lic_doc.get("licenseKey")
+                    if str(resolved_tier).lower() == "free":
+                        resolved_tier = lic_doc.get("tier", "Studio Pro")
+                    if lic_doc.get("boundHwids") and len(lic_doc.get("boundHwids")) > 0:
+                        resolved_origin = "app"
                 user_rows.append({
                     "id": uid,
                     "email": u.get("email"),
                     "status": u.get("status") or "active",
-                    "origin": u.get("origin", "web"),
-                    "tier": u.get("tier", "free"),
-                    "licenseKey": u.get("licenseKey"),
+                    "origin": resolved_origin,
+                    "tier": resolved_tier,
+                    "licenseKey": resolved_key,
                     "jobCount": jc,
                     "clipCount": cc,
                     "storageMb": round((cc * 12) + (jc * 0.4), 1),
@@ -360,8 +381,8 @@ async def delete_user(
                     os.remove(thumb_path)
                 except Exception:
                     pass
-        job_dir = os.path.join(temp_dir, jid)
-        if os.path.isdir(job_dir):
+        job_dir = os.path.abspath(os.path.join(temp_dir, str(jid)))
+        if job_dir.startswith(os.path.abspath(temp_dir) + os.sep) and os.path.isdir(job_dir):
             try:
                 shutil.rmtree(job_dir, ignore_errors=True)
             except Exception:
