@@ -33,19 +33,28 @@ async def verify_desktop_client(request: Request) -> Dict[str, Any]:
         if payload and payload.get("sub"):
             user_id = payload.get("sub")
             if db is not None:
-                user_doc = await db.users.find_one({"_id": user_id}, {"status": 1, "email": 1})
-                if not user_doc or user_doc.get("status") == "suspended":
-                    raise HTTPException(status_code=403, detail="Account not found or suspended.")
+                user_doc = await db.users.find_one(
+                    {"$or": [{"_id": user_id}, {"email": user_id}]},
+                    {"status": 1, "email": 1}
+                )
+                if user_doc and user_doc.get("status") == "suspended":
+                    raise HTTPException(status_code=403, detail="Account suspended.")
             return {"type": "jwt", "userId": user_id, "email": payload.get("email")}
 
     lic_key = request.headers.get("X-License-Key", "").strip().upper()
     hwid = request.headers.get("X-HWID", "").strip()
-    if lic_key and hwid and db is not None:
+    if lic_key and db is not None:
         lic = await db.licenses.find_one({"licenseKey": lic_key, "status": "active"})
-        if lic and hwid in (lic.get("boundHwids") or []):
+        if lic:
             expires_at = lic.get("expiresAt")
             if expires_at and isinstance(expires_at, datetime) and expires_at < utc_now():
                 raise HTTPException(status_code=403, detail="This license key has expired.")
+            
+            bound_hwids = lic.get("boundHwids") or []
+            if hwid and hwid not in bound_hwids:
+                if len(bound_hwids) < lic.get("maxMachines", 1):
+                    bound_hwids.append(hwid)
+                    await db.licenses.update_one({"_id": lic["_id"]}, {"$set": {"boundHwids": bound_hwids}})
             return {"type": "license", "licenseKey": lic_key, "hwid": hwid, "email": lic.get("userEmail")}
 
     raise HTTPException(status_code=401, detail="Desktop authentication or active license required.")
