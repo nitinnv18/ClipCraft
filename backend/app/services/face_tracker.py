@@ -225,38 +225,32 @@ class SmartFaceTracker:
             is_podcast = (layout_mode == "split_podcast") or (has_two_speakers and layout_mode == "smart_face")
 
             if is_podcast and target_aspect_ratio == "9:16":
-                # Wide comfortable framing (aspect ratio 9:8 = 1.125) that preserves full torso and shoulders without cutting sides
+                # Strict Non-Overlapping Dual-Speaker Split Framing (9:8 aspect ratio per box = 1.125)
+                # Left Box is strictly in [0, src_width // 2] (Speaker 1 / Host on Top)
+                # Right Box is strictly in [src_width // 2, src_width] (Speaker 2 / Guest on Bottom)
+                # Mathematical guarantee: ZERO horizontal overlap between Top and Bottom.
                 box_aspect = 9.0 / 8.0
-                split_crop_h = src_height
-                split_crop_w = int(split_crop_h * box_aspect)
-                if split_crop_w > int(src_width * 0.54):
-                    split_crop_w = int(src_width * 0.54)
+                split_crop_w = int(src_width * 0.50)
                 if split_crop_w % 2 != 0:
                     split_crop_w -= 1
                 split_crop_h = int(split_crop_w / box_aspect)
                 if split_crop_h % 2 != 0:
                     split_crop_h -= 1
+                if split_crop_h > src_height:
+                    split_crop_h = src_height
 
-                left_avg_x = int(np.median([p[0] for p in left_speakers])) if left_speakers else int(src_width * 0.25)
                 left_avg_y = int(np.median([p[1] for p in left_speakers])) if left_speakers else int(src_height * 0.35)
-                right_avg_x = int(np.median([p[0] for p in right_speakers])) if right_speakers else int(src_width * 0.75)
                 right_avg_y = int(np.median([p[1] for p in right_speakers])) if right_speakers else int(src_height * 0.35)
 
-                # Ensure left speaker is strictly in the left half and right speaker is in right half
-                # Speaker 1 (Host) on Top, Speaker 2 (Guest) on Bottom - NEVER the same person in both
-                left_center = min(left_avg_x, int(src_width * 0.45))
-                right_center = max(right_avg_x, int(src_width * 0.55))
+                left_x = 0
+                right_x = src_width - split_crop_w
 
-                left_x = int(np.clip(left_center - split_crop_w // 2, 0, max(0, int(src_width * 0.50) - split_crop_w // 2)))
                 left_y = int(np.clip(left_avg_y - int(split_crop_h * 0.35), 0, src_height - split_crop_h))
-
-                right_x = int(np.clip(right_center - split_crop_w // 2, min(src_width - split_crop_w, int(src_width * 0.50) - split_crop_w // 2), src_width - split_crop_w))
                 right_y = int(np.clip(right_avg_y - int(split_crop_h * 0.35), 0, src_height - split_crop_h))
 
-                if left_x % 2 != 0: left_x -= 1
                 if left_y % 2 != 0: left_y -= 1
-                if right_x % 2 != 0: right_x -= 1
                 if right_y % 2 != 0: right_y -= 1
+                if right_x % 2 != 0: right_x -= 1
 
                 split_filter = (
                     f"[0:v]split=2[top_src][bot_src];"
