@@ -35,7 +35,7 @@ class Settings(BaseSettings):
     JWT_SECRET: Optional[str] = None
     JWT_ALGORITHM: str = "HS256"
     # User tokens: 24 hours; use ADMIN_TOKEN_EXPIRE_MINUTES for admin sessions
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24          # 24 hours
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 30     # 30 days for desktop app sessions
     ADMIN_TOKEN_EXPIRE_MINUTES: int = 60 * 8            # 8 hours for admin sessions
 
     # CORS — comma-separated list of allowed origins and regex whitelist

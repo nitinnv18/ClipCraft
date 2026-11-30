@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from app.db.mongodb import get_database
 from app.core.utils import format_iso_utc, utc_now
 from app.core.logging import logger
-from app.core.security import decode_access_token
+from app.core.security import decode_access_token, create_access_token
 from app.core.http_client import get_http_client
 from app.core.config import settings
 from app.api.auth import get_current_user
@@ -127,8 +127,13 @@ async def activate_desktop_license(req: LicenseActivateRequest, request: Request
                     }
                 )
 
+            # Issue a fresh 30-day JWT token so Desktop doesn't need re-login
+            lic_user_id = str(lic.get("userEmail") or key)
+            fresh_token = create_access_token(subject=lic_user_id, email=lic_email or None)
+
             return {
                 "success": True,
+                "token": fresh_token,
                 "license": {
                     "licenseKey": key,
                     "tier": lic.get("tier", "Studio Pro"),
@@ -193,8 +198,13 @@ async def verify_desktop_license(req: LicenseActivateRequest, request: Request) 
                 }
             }
         )
+    # Issue fresh 30-day JWT token on every heartbeat so Desktop stays authenticated
+    lic_email_v = (lic.get("userEmail") or "").strip().lower()
+    lic_user_id_v = lic_email_v or key
+    fresh_token_v = create_access_token(subject=lic_user_id_v, email=lic_email_v or None)
     return {
         "success": True,
+        "token": fresh_token_v,
         "status": "active",
         "tier": lic.get("tier", "Studio Pro"),
         "expiresAt": format_iso_utc(expires_at),
