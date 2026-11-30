@@ -51,17 +51,21 @@ class SubtitleEngine:
         words: List[Dict[str, Any]],
         max_words: int = 4
     ) -> List[List[Dict[str, Any]]]:
-        """Groups words into short, punchy 3-4 word phrases for high-retention readability."""
+        """Groups words into smooth, high-retention 3-4 word phrases with minimum duration stability."""
         chunks = []
         current_chunk = []
 
         for w in words:
             current_chunk.append(w)
-            # Break chunk if max words reached or word ends with terminal punctuation
             word_text = w.get("word", "").strip()
             ends_sentence = any(word_text.endswith(p) for p in ('.', '!', '?', '।'))
+            span = float(w.get("end", 0.0)) - float(current_chunk[0].get("start", 0.0))
             
-            if len(current_chunk) >= max_words or ends_sentence:
+            # Require at least 3 words, and break if (span >= 1.0s or ends_sentence or len >= max_words)
+            if len(current_chunk) >= 3 and (span >= 1.0 or ends_sentence or len(current_chunk) >= max_words):
+                chunks.append(current_chunk)
+                current_chunk = []
+            elif len(current_chunk) >= max_words + 1:
                 chunks.append(current_chunk)
                 current_chunk = []
 
@@ -185,15 +189,27 @@ class SubtitleEngine:
         ]
 
         chunks = cls._split_into_word_chunks(words, max_words=4)
+        clip_dur = max(1.0, float(clip_end - clip_start))
 
-        for chunk in chunks:
+        for c_idx, chunk in enumerate(chunks):
             if not chunk:
                 continue
 
+            chunk_start = float(chunk[0].get("start", 0.0))
+            natural_end = float(chunk[-1].get("end", chunk_start + 0.5))
+            next_start = float(chunks[c_idx + 1][0].get("start", clip_dur)) if c_idx + 1 < len(chunks) else clip_dur
+            display_end = min(next_start, max(natural_end + 0.4, chunk_start + 1.2))
+
             # For each word in the chunk, create a timed dialogue event highlighting that word
             for active_idx, active_word in enumerate(chunk):
-                w_start = cls._format_ass_time(active_word["start"])
-                w_end = cls._format_ass_time(active_word["end"])
+                w_start_sec = float(active_word["start"])
+                if active_idx + 1 < len(chunk):
+                    w_end_sec = max(w_start_sec + 0.18, float(chunk[active_idx + 1]["start"]))
+                else:
+                    w_end_sec = max(w_start_sec + 0.35, display_end)
+
+                w_start = cls._format_ass_time(w_start_sec)
+                w_end = cls._format_ass_time(w_end_sec)
 
                 # Build styled line: all words white except active word in highlight color
                 line_parts = []
