@@ -191,6 +191,7 @@ class SubtitleEngine:
         chunks = cls._split_into_word_chunks(words, max_words=4)
         clip_dur = max(1.0, float(clip_end - clip_start))
 
+        raw_events = []
         for c_idx, chunk in enumerate(chunks):
             if not chunk:
                 continue
@@ -204,12 +205,9 @@ class SubtitleEngine:
             for active_idx, active_word in enumerate(chunk):
                 w_start_sec = float(active_word["start"])
                 if active_idx + 1 < len(chunk):
-                    w_end_sec = max(w_start_sec + 0.18, float(chunk[active_idx + 1]["start"]))
+                    w_end_sec = max(w_start_sec + 0.15, float(chunk[active_idx + 1]["start"]))
                 else:
                     w_end_sec = max(w_start_sec + 0.35, display_end)
-
-                w_start = cls._format_ass_time(w_start_sec)
-                w_end = cls._format_ass_time(w_end_sec)
 
                 # Build styled line: all words white except active word in highlight color
                 line_parts = []
@@ -221,8 +219,33 @@ class SubtitleEngine:
                     else:
                         line_parts.append(w_text)
 
-                line_str = " ".join(line_parts)
-                ass_content.append(f"Dialogue: 0,{w_start},{w_end},Hormozi,,0,0,0,,{line_str}")
+                # Use fixed bottom positioning with \an2\pos(540,1580) so captions NEVER jump vertically
+                line_str = f"{{\\an2\\pos(540,1580)}}{' '.join(line_parts)}"
+                raw_events.append({
+                    "start": w_start_sec,
+                    "end": w_end_sec,
+                    "text": line_str
+                })
+
+        # Strictly enforce non-overlapping timeline between consecutive events
+        for i in range(len(raw_events) - 1):
+            curr = raw_events[i]
+            nxt = raw_events[i + 1]
+            if nxt["start"] < curr["start"]:
+                nxt["start"] = curr["start"]
+            if curr["end"] > nxt["start"]:
+                curr["end"] = nxt["start"]
+            if curr["end"] <= curr["start"]:
+                curr["end"] = round(curr["start"] + 0.15, 2)
+                if nxt["start"] < curr["end"]:
+                    nxt["start"] = curr["end"]
+
+        for ev in raw_events:
+            if ev["end"] <= ev["start"]:
+                continue
+            w_start = cls._format_ass_time(ev["start"])
+            w_end = cls._format_ass_time(ev["end"])
+            ass_content.append(f"Dialogue: 0,{w_start},{w_end},Hormozi,,0,0,0,,{ev['text']}")
 
         with open(output_ass_path, "w", encoding="utf-8") as f:
             f.write("\n".join(ass_content) + "\n")
