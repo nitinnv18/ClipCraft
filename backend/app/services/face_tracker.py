@@ -222,49 +222,132 @@ class SmartFaceTracker:
                 if dual_frame_count >= 1 or (r_med - l_med > src_width * 0.20):
                     has_two_speakers = True
 
-            is_podcast = (layout_mode == "split_podcast") or (has_two_speakers and layout_mode == "smart_face")
+            # Dynamic Multi-Speaker Podcast Framing
+            if layout_mode == "split_podcast" and target_aspect_ratio == "9:16":
+                if not frame_timeline:
+                    return cls._fallback_center_crop(src_width, src_height, target_aspect_ratio, layout_mode)
 
-            if is_podcast and target_aspect_ratio == "9:16":
-                # Strict Non-Overlapping Dual-Speaker Split Framing (9:8 aspect ratio per box = 1.125)
-                # Left Box is strictly in [0, src_width // 2] (Speaker 1 / Host on Top)
-                # Right Box is strictly in [src_width // 2, src_width] (Speaker 2 / Guest on Bottom)
-                # Mathematical guarantee: ZERO horizontal overlap between Top and Bottom.
-                box_aspect = 9.0 / 8.0
-                split_crop_w = int(src_width * 0.50)
-                if split_crop_w % 2 != 0:
-                    split_crop_w -= 1
-                split_crop_h = int(split_crop_w / box_aspect)
-                if split_crop_h % 2 != 0:
-                    split_crop_h -= 1
-                if split_crop_h > src_height:
-                    split_crop_h = src_height
+                # Group sampled frames into consecutive timeline scenes
+                segments: List[Dict[str, Any]] = []
+                for s in frame_timeline:
+                    if not segments or segments[-1]['mode'] != s['mode']:
+                        segments.append({'mode': s['mode'], 'start': s['t'], 'end': s['t'], 'items': [s]})
+                    else:
+                        segments[-1]['end'] = s['t']
+                        segments[-1]['items'].append(s)
 
-                left_avg_y = int(np.median([p[1] for p in left_speakers])) if left_speakers else int(src_height * 0.35)
-                right_avg_y = int(np.median([p[1] for p in right_speakers])) if right_speakers else int(src_height * 0.35)
+                # Smooth short segments (< 0.9s) to prevent jarring camera cuts
+                smoothed: List[Dict[str, Any]] = []
+                for seg in segments:
+                    dur = seg['end'] - seg['start']
+                    if smoothed and dur < 0.9:
+                        smoothed[-1]['end'] = seg['end']
+                        smoothed[-1]['items'].extend(seg['items'])
+                    elif smoothed and smoothed[-1]['mode'] == seg['mode']:
+                        smoothed[-1]['end'] = seg['end']
+                        smoothed[-1]['items'].extend(seg['items'])
+                    else:
+                        smoothed.append(seg)
 
-                left_x = 0
-                right_x = src_width - split_crop_w
+                if not smoothed:
+                    smoothed = [{'mode': 'none', 'start': 0.0, 'end': round(duration, 2), 'items': []}]
 
-                left_y = int(np.clip(left_avg_y - int(split_crop_h * 0.35), 0, src_height - split_crop_h))
-                right_y = int(np.clip(right_avg_y - int(split_crop_h * 0.35), 0, src_height - split_crop_h))
+                smoothed[0]['start'] = 0.0
+                for i in range(len(smoothed) - 1):
+                    smoothed[i]['end'] = smoothed[i+1]['start']
+                smoothed[-1]['end'] = round(duration, 2)
 
-                if left_y % 2 != 0: left_y -= 1
-                if right_y % 2 != 0: right_y -= 1
-                if right_x % 2 != 0: right_x -= 1
+                single_w = int(src_height * (9.0 / 16.0))
+                if single_w % 2 != 0: single_w -= 1
+                
+                dual_w = int(min(src_width * 0.48, src_height * 0.85 * (9.0 / 8.0)))
+                if dual_w % 2 != 0: dual_w -= 1
+                dual_h = int(dual_w / (9.0 / 8.0))
+                if dual_h % 2 != 0: dual_h -= 1
 
-                split_filter = (
-                    f"[0:v]split=2[top_src][bot_src];"
-                    f"[top_src]crop={split_crop_w}:{split_crop_h}:{left_x}:{left_y},scale=1080:960[top];"
-                    f"[bot_src]crop={split_crop_w}:{split_crop_h}:{right_x}:{right_y},scale=1080:960[bot];"
-                    f"[top][bot]vstack=inputs=2,format=yuv420p"
-                )
+                n_seg = len(smoothed)
+                if n_seg == 1:
+                    seg = smoothed[0]
+                    m = seg['mode']
+                    if m == 'dual':
+                        l_pts = [it['left'] for it in seg['items'] if it.get('left')]
+                        r_pts = [it['right'] for it in seg['items'] if it.get('right')]
+                        l_x = int(np.median([p[0] for p in l_pts])) if l_pts else int(src_width * 0.25)
+                        l_y = int(np.median([p[1] for p in l_pts])) if l_pts else int(src_height * 0.35)
+                        r_x = int(np.median([p[0] for p in r_pts])) if r_pts else int(src_width * 0.75)
+                        r_y = int(np.median([p[1] for p in r_pts])) if r_pts else int(src_height * 0.35)
+                        lx = int(np.clip(l_x - dual_w // 2, 0, int(mid_x) - dual_w))
+                        ly = int(np.clip(l_y - int(dual_h * 0.35), 0, src_height - dual_h))
+                        rx = int(np.clip(r_x - dual_w // 2, int(mid_x), src_width - dual_w))
+                        ry = int(np.clip(r_y - int(dual_h * 0.35), 0, src_height - dual_h))
+                        if lx % 2 != 0: lx -= 1
+                        if ly % 2 != 0: ly -= 1
+                        if rx % 2 != 0: rx -= 1
+                        if ry % 2 != 0: ry -= 1
+                        split_filter = (
+                            f"[0:v]split=2[top_src][bot_src];"
+                            f"[top_src]crop={dual_w}:{dual_h}:{lx}:{ly},scale=1080:960,setsar=1[top];"
+                            f"[bot_src]crop={dual_w}:{dual_h}:{rx}:{ry},scale=1080:960,setsar=1[bot];"
+                            f"[top][bot]vstack=inputs=2,setsar=1,format=yuv420p"
+                        )
+                    elif m == 'single':
+                        c_xs = [it['primary_x'] for it in seg['items'] if 'primary_x' in it]
+                        c_x = int(np.median(c_xs)) if c_xs else int(mid_x)
+                        cx = int(np.clip(c_x - single_w // 2, 0, src_width - single_w))
+                        if cx % 2 != 0: cx -= 1
+                        split_filter = f"[0:v]crop={single_w}:{src_height}:{cx}:0,scale=1080:1920,setsar=1,format=yuv420p"
+                    else:
+                        cx = int((src_width - single_w) // 2)
+                        if cx % 2 != 0: cx -= 1
+                        split_filter = f"[0:v]crop={single_w}:{src_height}:{cx}:0,scale=1080:1920,setsar=1,format=yuv420p"
+                else:
+                    split_labels = ''.join([f'[s{i}]' for i in range(n_seg)])
+                    filter_parts = [f'[0:v]split={n_seg}{split_labels}']
+                    concat_inputs = []
+                    for i, seg in enumerate(smoothed):
+                        t_s = seg['start']
+                        t_e = seg['end']
+                        m = seg['mode']
+                        if m == 'dual':
+                            l_pts = [it['left'] for it in seg['items'] if it.get('left')]
+                            r_pts = [it['right'] for it in seg['items'] if it.get('right')]
+                            l_x = int(np.median([p[0] for p in l_pts])) if l_pts else int(src_width * 0.25)
+                            l_y = int(np.median([p[1] for p in l_pts])) if l_pts else int(src_height * 0.35)
+                            r_x = int(np.median([p[0] for p in r_pts])) if r_pts else int(src_width * 0.75)
+                            r_y = int(np.median([p[1] for p in r_pts])) if r_pts else int(src_height * 0.35)
+                            lx = int(np.clip(l_x - dual_w // 2, 0, int(mid_x) - dual_w))
+                            ly = int(np.clip(l_y - int(dual_h * 0.35), 0, src_height - dual_h))
+                            rx = int(np.clip(r_x - dual_w // 2, int(mid_x), src_width - dual_w))
+                            ry = int(np.clip(r_y - int(dual_h * 0.35), 0, src_height - dual_h))
+                            if lx % 2 != 0: lx -= 1
+                            if ly % 2 != 0: ly -= 1
+                            if rx % 2 != 0: rx -= 1
+                            if ry % 2 != 0: ry -= 1
+                            filter_parts.append(f'[s{i}]trim=start={t_s}:end={t_e},setpts=PTS-STARTPTS,split=2[ts{i}][bs{i}]')
+                            filter_parts.append(f'[ts{i}]crop={dual_w}:{dual_h}:{lx}:{ly},scale=1080:960,setsar=1[top{i}]')
+                            filter_parts.append(f'[bs{i}]crop={dual_w}:{dual_h}:{rx}:{ry},scale=1080:960,setsar=1[bot{i}]')
+                            filter_parts.append(f'[top{i}][bot{i}]vstack=inputs=2,setsar=1[v{i}]')
+                        elif m == 'single':
+                            c_xs = [it['primary_x'] for it in seg['items'] if 'primary_x' in it]
+                            c_x = int(np.median(c_xs)) if c_xs else int(mid_x)
+                            cx = int(np.clip(c_x - single_w // 2, 0, src_width - single_w))
+                            if cx % 2 != 0: cx -= 1
+                            filter_parts.append(f'[s{i}]trim=start={t_s}:end={t_e},setpts=PTS-STARTPTS,crop={single_w}:{src_height}:{cx}:0,scale=1080:1920,setsar=1[v{i}]')
+                        else:
+                            cx = int((src_width - single_w) // 2)
+                            if cx % 2 != 0: cx -= 1
+                            filter_parts.append(f'[s{i}]trim=start={t_s}:end={t_e},setpts=PTS-STARTPTS,crop={single_w}:{src_height}:{cx}:0,scale=1080:1920,setsar=1[v{i}]')
+                        concat_inputs.append(f'[v{i}]')
+                    concat_str = ''.join(concat_inputs)
+                    filter_parts.append(f'{concat_str}concat=n={n_seg}:v=1:a=0,format=yuv420p')
+                    split_filter = ';'.join(filter_parts)
 
-                logger.info(f"🎙️ Multi-speaker podcast framing: Top Left({left_x},{left_y}), Bot Right({right_x},{right_y}) [w={split_crop_w},h={split_crop_h}]")
+                logger.info(f"🎙️ Dynamic Multi-Scene Podcast Framing ({n_seg} scenes generated)")
                 return FaceTrackingResult(
-                    crop_x=left_x,
-                    crop_y=left_y,
-                    crop_w=split_crop_w,
-                    crop_h=split_crop_h,
+                    crop_x=0,
+                    crop_y=0,
+                    crop_w=single_w,
+                    crop_h=src_height,
                     is_multi_speaker=True,
                     crop_filter=split_filter
                 )
