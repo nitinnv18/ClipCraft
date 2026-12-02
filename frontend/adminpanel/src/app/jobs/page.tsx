@@ -82,7 +82,7 @@ export default function AdminJobsPage() {
 
   useEffect(() => {
     loadJobs();
-  }, [page, statusFilter, stageFilter, modeFilter]);
+  }, [page, statusFilter, stageFilter, modeFilter, originFilter]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -134,8 +134,19 @@ export default function AdminJobsPage() {
         />
       )}
 
+      {/* Page Header */}
+      <div>
+        <h1 className="text-xl font-bold tracking-tight text-white uppercase font-mono flex items-center gap-2">
+          <Video className="w-5 h-5 text-red-500" />
+          Video Processing Jobs
+        </h1>
+        <p className="text-xs font-mono text-gray-400 mt-1">
+          Monitor live AI moment extraction, FFmpeg slicing queues, and cloud/on-device jobs
+        </p>
+      </div>
+
       {/* Header & Filter Controls */}
-      <div className="bg-[#121316] border border-[#272a30] p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
         {/* Search */}
         <form onSubmit={handleSearchSubmit} className="flex-1 flex items-center gap-2 max-w-md">
           <div className="relative flex-1">
@@ -144,16 +155,16 @@ export default function AdminJobsPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search by Job ID, title, URL, or user..."
-              className="w-full bg-[#181a1f] border border-[#30333d] px-3.5 py-2 text-xs font-mono text-white placeholder-gray-500 focus:outline-none focus:border-amber-500"
+              className="w-full h-9 bg-[#181a1f] border border-[#30333d] px-3.5 text-xs font-mono text-white placeholder-gray-500 focus:outline-none focus:border-amber-500"
             />
           </div>
-          <Button type="submit" variant="secondary" size="sm" className="font-mono text-xs">
+          <Button type="submit" variant="secondary" size="sm" className="h-9 px-3 font-mono text-xs">
             <Search className="w-3.5 h-3.5" />
           </Button>
         </form>
 
         {/* Filters */}
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <div className="relative">
             <select
               value={modeFilter}
@@ -161,7 +172,7 @@ export default function AdminJobsPage() {
                 setModeFilter(e.target.value);
                 setPage(1);
               }}
-              className="bg-[#181a1f] border border-[#30333d] pl-3 pr-8 py-2 text-xs font-mono uppercase text-gray-200 focus:outline-none focus:border-amber-500 appearance-none cursor-pointer"
+              className="h-9 bg-[#181a1f] border border-[#30333d] pl-3 pr-8 text-xs font-mono uppercase text-gray-200 focus:outline-none focus:border-amber-500 appearance-none cursor-pointer"
             >
               <option value="">All Modes</option>
               <option value="cloud">Cloud</option>
@@ -177,7 +188,7 @@ export default function AdminJobsPage() {
                 setOriginFilter(e.target.value);
                 setPage(1);
               }}
-              className="bg-[#181a1f] border border-[#30333d] pl-3 pr-8 py-2 text-xs font-mono uppercase text-gray-200 focus:outline-none focus:border-amber-500 appearance-none cursor-pointer"
+              className="h-9 bg-[#181a1f] border border-[#30333d] pl-3 pr-8 text-xs font-mono uppercase text-gray-200 focus:outline-none focus:border-amber-500 appearance-none cursor-pointer"
             >
               <option value="">All Origins</option>
               <option value="app">App (Desktop)</option>
@@ -193,7 +204,7 @@ export default function AdminJobsPage() {
                 setStatusFilter(e.target.value);
                 setPage(1);
               }}
-              className="bg-[#181a1f] border border-[#30333d] pl-3 pr-8 py-2 text-xs font-mono uppercase text-gray-200 focus:outline-none focus:border-amber-500 appearance-none cursor-pointer"
+              className="h-9 bg-[#181a1f] border border-[#30333d] pl-3 pr-8 text-xs font-mono uppercase text-gray-200 focus:outline-none focus:border-amber-500 appearance-none cursor-pointer"
             >
               <option value="">All Statuses</option>
               <option value="queued">Queued</option>
@@ -212,7 +223,7 @@ export default function AdminJobsPage() {
                 setStageFilter(e.target.value);
                 setPage(1);
               }}
-              className="bg-[#181a1f] border border-[#30333d] pl-3 pr-8 py-2 text-xs font-mono uppercase text-gray-200 focus:outline-none focus:border-amber-500 appearance-none cursor-pointer"
+              className="h-9 bg-[#181a1f] border border-[#30333d] pl-3 pr-8 text-xs font-mono uppercase text-gray-200 focus:outline-none focus:border-amber-500 appearance-none cursor-pointer"
             >
               <option value="">All Stages</option>
               <option value="initializing">Initializing</option>
@@ -227,8 +238,8 @@ export default function AdminJobsPage() {
             <ChevronDown className="w-3.5 h-3.5 text-gray-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           </div>
 
-          <Button variant="outline" size="sm" onClick={loadJobs} className="font-mono text-xs">
-            <RefreshCw className="w-3 h-3" />
+          <Button variant="outline" size="sm" onClick={loadJobs} className="h-9 px-3 font-mono text-xs">
+            <RefreshCw className="w-3.5 h-3.5" />
           </Button>
 
           <Button
@@ -236,7 +247,7 @@ export default function AdminJobsPage() {
             size="sm"
             onClick={handleSweepStuck}
             disabled={isSweeping}
-            className="font-mono text-xs border-amber-500/40 text-amber-400 hover:bg-amber-500/10 flex items-center gap-1.5"
+            className="h-9 px-3 font-mono text-xs border-amber-500/40 text-amber-400 hover:bg-amber-500/10 flex items-center gap-1.5"
             title="Clear stale jobs stuck in queue/processing > 20m"
           >
             <Flame className="w-3.5 h-3.5 text-amber-400" />
@@ -268,36 +279,36 @@ export default function AdminJobsPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs font-mono">
               <thead>
-                <tr className="border-b border-[#22252c] bg-[#15171c] text-gray-400 text-[10px] uppercase">
-                  <th className="p-3">Job ID</th>
-                  <th className="p-3">User</th>
-                  <th className="p-3">Video Title</th>
-                  <th className="p-3">Origin</th>
-                  <th className="p-3">Mode</th>
-                  <th className="p-3">Status</th>
-                  <th className="p-3">Stage</th>
-                  <th className="p-3">Progress</th>
-                  <th className="p-3">Clips</th>
-                  <th className="p-3">Created</th>
-                  <th className="p-3 text-right">Actions</th>
+                <tr className="border-b border-[#22252c] bg-[#15171c] text-gray-400 text-[10px] uppercase whitespace-nowrap">
+                  <th className="px-2.5 py-2.5">Job ID</th>
+                  <th className="px-2.5 py-2.5">User</th>
+                  <th className="px-2.5 py-2.5">Video Title</th>
+                  <th className="px-2.5 py-2.5">Origin</th>
+                  <th className="px-2.5 py-2.5">Mode</th>
+                  <th className="px-2.5 py-2.5">Status</th>
+                  <th className="px-2.5 py-2.5">Stage</th>
+                  <th className="px-2.5 py-2.5">Progress</th>
+                  <th className="px-2.5 py-2.5">Clips</th>
+                  <th className="px-2.5 py-2.5">Created</th>
+                  <th className="px-2.5 py-2.5 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#1e2026]">
                 {jobs.map((j) => (
                   <tr key={j.id} className="hover:bg-[#16181f] transition-colors">
-                    <td className="p-3 text-white font-bold truncate max-w-[120px]">
+                    <td className="px-2.5 py-2.5 text-white font-bold truncate max-w-[92px]">
                       {j.id}
                     </td>
-                    <td className="p-3 text-gray-300 truncate max-w-[130px]">
+                    <td className="px-2.5 py-2.5 text-gray-300 truncate max-w-[115px]">
                       {j.userEmail}
                     </td>
-                    <td className="p-3 text-gray-200 max-w-[200px] truncate" title={j.title}>
+                    <td className="px-2.5 py-2.5 text-gray-200 max-w-[135px] truncate" title={j.title}>
                       {j.title}
                     </td>
-                    <td className="p-3">
+                    <td className="px-2.5 py-2.5 whitespace-nowrap">
                       {j.origin === "app" ? (
                         <span
-                          className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold uppercase bg-purple-950/80 text-purple-300 border border-purple-700/70"
+                          className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-bold uppercase bg-purple-950/80 text-purple-300 border border-purple-700/70"
                           title="Submitted from Desktop Studio App"
                         >
                           <Laptop className="w-3 h-3 text-purple-400" />
@@ -305,7 +316,7 @@ export default function AdminJobsPage() {
                         </span>
                       ) : (
                         <span
-                          className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold uppercase bg-[#181a20] text-gray-400 border border-[#2b2e37]"
+                          className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-bold uppercase bg-[#181a20] text-gray-400 border border-[#2b2e37]"
                           title="Submitted from Web Browser"
                         >
                           <Cloud className="w-3 h-3 text-gray-400" />
@@ -313,10 +324,10 @@ export default function AdminJobsPage() {
                         </span>
                       )}
                     </td>
-                    <td className="p-3">
+                    <td className="px-2.5 py-2.5 whitespace-nowrap">
                       {j.processingMode === "on-device" || j.isClientRendered ? (
                         <span
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-950/70 text-emerald-400 border border-emerald-800/60"
+                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-950/70 text-emerald-400 border border-emerald-800/60"
                           title="Processed on client's local device"
                         >
                           <Laptop className="w-3 h-3 text-emerald-400" />
@@ -324,7 +335,7 @@ export default function AdminJobsPage() {
                         </span>
                       ) : (
                         <span
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-sky-950/70 text-sky-400 border border-sky-800/60"
+                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-sky-950/70 text-sky-400 border border-sky-800/60"
                           title="Processed on server / cloud worker"
                         >
                           <Cloud className="w-3 h-3 text-sky-400" />
@@ -332,15 +343,15 @@ export default function AdminJobsPage() {
                         </span>
                       )}
                     </td>
-                    <td className="p-3">
+                    <td className="px-2.5 py-2.5 whitespace-nowrap">
                       <StatusBadge status={j.status} />
                     </td>
-                    <td className="p-3 text-gray-400 uppercase text-[10px]">
+                    <td className="px-2.5 py-2.5 text-gray-400 uppercase text-[10px] whitespace-nowrap">
                       {j.stage}
                     </td>
-                    <td className="p-3">
+                    <td className="px-2.5 py-2.5 whitespace-nowrap">
                       <div className="flex items-center gap-1.5">
-                        <div className="w-12 h-1.5 bg-[#22252d]">
+                        <div className="w-9 h-1.5 bg-[#22252d]">
                           <div
                             className={`h-full ${j.status === "failed" ? "bg-rose-500" : "bg-amber-500"}`}
                             style={{ width: `${j.progress}%` }}
@@ -395,9 +406,11 @@ export default function AdminJobsPage() {
             </table>
           </div>
         )}
+      </div>
 
-        {/* Pagination Bar */}
-        <div className="p-3 bg-[#101114] border-t border-[#22252c] flex items-center justify-between text-xs font-mono text-gray-400">
+      {/* Pagination Bar */}
+      {totalPages > 1 && (
+        <div className="py-1 flex items-center justify-between text-xs font-mono text-gray-400">
           <div>
             Showing {jobs.length} of {total} processing jobs
           </div>
@@ -421,7 +434,7 @@ export default function AdminJobsPage() {
             </button>
           </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

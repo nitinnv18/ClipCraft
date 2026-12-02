@@ -14,7 +14,6 @@ import {
   HardDrive,
   Activity,
   AlertTriangle,
-  RefreshCw,
   ArrowRight,
   CheckCircle2,
 } from "lucide-react";
@@ -40,14 +39,17 @@ export default function AdminDashboardPage() {
   };
 
   useEffect(() => {
+    let lastFetch = Date.now();
     loadData();
     const interval = setInterval(() => {
       if (typeof document !== "undefined" && document.hidden) return;
+      lastFetch = Date.now();
       loadData();
-    }, 15000); // Polling every 15s with visibility awareness
+    }, 30000); // Polling every 30s with visibility awareness
 
     const handleVisibilityChange = () => {
-      if (typeof document !== "undefined" && !document.hidden) {
+      if (typeof document !== "undefined" && !document.hidden && Date.now() - lastFetch > 10000) {
+        lastFetch = Date.now();
         loadData();
       }
     };
@@ -84,42 +86,14 @@ export default function AdminDashboardPage() {
   const recentErrors = data?.recentErrors || [];
 
   return (
-    <div className="flex flex-col gap-6">
-      {/* Top Banner with Quick Actions & Live Indicator */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-[#121316] border border-[#272a30] p-4">
-        <div className="flex items-center gap-3">
-          <div className="w-3 h-3 bg-emerald-500 inline-block animate-pulse"></div>
-          <div>
-            <span className="text-xs font-bold uppercase tracking-wider text-white">
-              Live Operations Control Center
-            </span>
-            <p className="text-[11px] font-mono text-gray-400">
-              Auto-refreshing &bull; System Status: <span className="text-emerald-400 uppercase font-bold">{data?.systemStatus || "HEALTHY"}</span>
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={loadData}
-            isLoading={isRefreshing}
-            className="flex items-center gap-1.5 font-mono text-[11px]"
-          >
-            <RefreshCw className="w-3 h-3" />
-            <span>Refresh Metrics</span>
-          </Button>
-        </div>
-      </div>
-
+    <div className="flex flex-col gap-4">
       {/* KPI Cards Grid */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
         {/* Total Users */}
         <div className="bg-[#121316] border border-[#272a30] p-4 flex flex-col justify-between">
           <div className="flex items-center justify-between text-gray-400 mb-2">
             <span className="text-[10px] font-mono uppercase tracking-wider">Total Users</span>
-            <Users className="w-3.5 h-3.5" />
+            <Users className="w-4 h-4 lg:w-[18px] lg:h-[18px] flex-shrink-0" />
           </div>
           <div>
             <div className="text-xl font-bold font-mono text-white">{kpis?.totalUsers}</div>
@@ -133,7 +107,7 @@ export default function AdminDashboardPage() {
         <div className="bg-[#121316] border border-[#272a30] p-4 flex flex-col justify-between">
           <div className="flex items-center justify-between text-gray-400 mb-2">
             <span className="text-[10px] font-mono uppercase tracking-wider">Total Jobs</span>
-            <Video className="w-3.5 h-3.5" />
+            <Video className="w-4 h-4 lg:w-[18px] lg:h-[18px] flex-shrink-0" />
           </div>
           <div>
             <div className="text-xl font-bold font-mono text-white">{kpis?.totalJobs}</div>
@@ -147,7 +121,7 @@ export default function AdminDashboardPage() {
         <div className="bg-[#121316] border border-[#272a30] p-4 flex flex-col justify-between">
           <div className="flex items-center justify-between text-gray-400 mb-2">
             <span className="text-[10px] font-mono uppercase tracking-wider">Processing</span>
-            <Activity className="w-3.5 h-3.5" />
+            <Activity className="w-4 h-4 lg:w-[18px] lg:h-[18px] flex-shrink-0" />
           </div>
           <div>
             <div className="text-xl font-bold font-mono text-amber-400">{kpis?.processingJobs}</div>
@@ -161,7 +135,7 @@ export default function AdminDashboardPage() {
         <div className="bg-[#121316] border border-[#272a30] p-4 flex flex-col justify-between">
           <div className="flex items-center justify-between text-gray-400 mb-2">
             <span className="text-[10px] font-mono uppercase tracking-wider">Completed</span>
-            <CheckCircle2 className="w-3.5 h-3.5" />
+            <CheckCircle2 className="w-4 h-4 lg:w-[18px] lg:h-[18px] flex-shrink-0" />
           </div>
           <div>
             <div className="text-xl font-bold font-mono text-emerald-400">{kpis?.completedJobs}</div>
@@ -175,7 +149,7 @@ export default function AdminDashboardPage() {
         <div className="bg-[#121316] border border-[#272a30] p-4 flex flex-col justify-between">
           <div className="flex items-center justify-between text-gray-400 mb-2">
             <span className="text-[10px] font-mono uppercase tracking-wider">Total Clips</span>
-            <Film className="w-3.5 h-3.5" />
+            <Film className="w-4 h-4 lg:w-[18px] lg:h-[18px] flex-shrink-0" />
           </div>
           <div>
             <div className="text-xl font-bold font-mono text-white">{kpis?.totalClips}</div>
@@ -189,7 +163,7 @@ export default function AdminDashboardPage() {
         <div className="bg-[#121316] border border-[#272a30] p-4 flex flex-col justify-between">
           <div className="flex items-center justify-between text-gray-400 mb-2">
             <span className="text-[10px] font-mono uppercase tracking-wider">Storage</span>
-            <HardDrive className="w-3.5 h-3.5" />
+            <HardDrive className="w-4 h-4 lg:w-[18px] lg:h-[18px] flex-shrink-0" />
           </div>
           <div>
             <div className="text-xl font-bold font-mono text-white">{kpis?.storageUsedFormatted}</div>
@@ -201,8 +175,8 @@ export default function AdminDashboardPage() {
       </div>
 
       {/* Queue & Worker Status Bar */}
-      <div className="bg-[#121316] border border-[#272a30] p-4 flex flex-wrap items-center justify-between gap-4 text-xs font-mono">
-        <div className="flex items-center gap-6">
+      <div className="bg-[#121316] border border-[#272a30] px-4 py-3 flex flex-wrap items-center justify-between gap-3 sm:gap-4 text-xs font-mono">
+        <div className="flex flex-wrap items-center gap-3 sm:gap-6">
           <div className="flex items-center gap-2">
             <span className="text-gray-400 uppercase">Queue Depth:</span>
             <span className="text-white font-bold">{queue?.depth} Pending</span>
@@ -223,11 +197,11 @@ export default function AdminDashboardPage() {
       </div>
 
       {/* Main Split: Recent Jobs (8 cols) & Errors / Health (4 cols) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         {/* Left: Recent Activity Table (8 Cols) */}
-        <div className="lg:col-span-8 bg-[#121316] border border-[#272a30] p-5 flex flex-col justify-between">
+        <div className="lg:col-span-8 bg-[#121316] border border-[#272a30] p-4 flex flex-col justify-between">
           <div>
-            <div className="flex items-center justify-between pb-3 mb-4 border-b border-[#22252c]">
+            <div className="flex items-center justify-between pb-1 mb-3">
               <div className="flex items-center gap-2">
                 <Video className="w-4 h-4 text-amber-500" />
                 <h2 className="text-xs font-bold uppercase tracking-wider text-white">
@@ -260,20 +234,20 @@ export default function AdminDashboardPage() {
                   <tbody className="divide-y divide-[#1e2026]">
                     {recentJobs.map((job) => (
                       <tr key={job.id} className="hover:bg-[#16181f] transition-colors">
-                        <td className="py-2.5 text-white font-bold truncate max-w-[120px]">
+                        <td className="py-1.5 text-white font-bold truncate max-w-[120px]">
                           {job.id}
                         </td>
-                        <td className="py-2.5 text-gray-300 truncate max-w-[140px]">
+                        <td className="py-1.5 text-gray-300 truncate max-w-[140px]">
                           {job.userEmail}
                         </td>
-                        <td className="py-2.5">
+                        <td className="py-1.5">
                           <StatusBadge status={job.status} />
                         </td>
-                        <td className="py-2.5 text-gray-300">{job.clipCount}</td>
-                        <td className="py-2.5 text-gray-400 text-[11px]">
+                        <td className="py-1.5 text-gray-300">{job.clipCount}</td>
+                        <td className="py-1.5 text-gray-400 text-[11px]">
                           {formatTime(job.createdAt)}
                         </td>
-                        <td className="py-2.5 text-right">
+                        <td className="py-1.5 text-right">
                           <Link href={`/jobs/${job.id}`}>
                             <button className="px-2 py-1 bg-[#1a1c22] hover:bg-[#252831] border border-[#2c303a] text-gray-300 hover:text-white text-[10px] uppercase transition-colors">
                               Inspect

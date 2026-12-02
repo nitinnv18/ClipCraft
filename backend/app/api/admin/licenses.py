@@ -5,6 +5,7 @@ import re
 from datetime import datetime, timedelta
 from typing import Optional, Dict, Any
 from fastapi import APIRouter, HTTPException, Depends, Query, status
+from pydantic import BaseModel, Field
 
 from app.db.mongodb import get_database
 from app.models.admin import AdminResponse, AdminRole
@@ -97,6 +98,21 @@ async def create_license(
     current_admin: AdminResponse = Depends(require_roles([AdminRole.SUPER_ADMIN, AdminRole.ADMIN]))
 ) -> Dict[str, Any]:
     db = get_database()
+    clean_email = (req.userEmail or "").strip().lower()
+    if not clean_email or "@" not in clean_email:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="A valid registered user email is required to generate a license key."
+        )
+
+    if db is not None:
+        existing_user = await db.users.find_one({"email": clean_email})
+        if not existing_user:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"No registered user found for '{clean_email}'. Licenses can only be generated for existing users."
+            )
+
     now = utc_now()
     expires_at = now + timedelta(days=req.durationDays)
     key_str = generate_key_string(req.tier)
@@ -105,7 +121,7 @@ async def create_license(
     license_doc = {
         "_id": doc_id,
         "licenseKey": key_str,
-        "userEmail": req.userEmail.strip().lower() if req.userEmail else None,
+        "userEmail": clean_email,
         "tier": req.tier,
         "maxMachines": req.maxMachines,
         "boundHwids": [],
@@ -120,13 +136,11 @@ async def create_license(
     if db is not None:
         try:
             await db.licenses.insert_one(license_doc)
-            if req.userEmail:
-                clean_email = req.userEmail.strip().lower()
-                await db.users.update_one(
-                    {"email": clean_email},
-                    {"$set": {"licenseKey": key_str, "tier": req.tier}}
-                )
-            logger.info(f"Admin {current_admin.email} generated new License Key {key_str} ({req.tier})")
+            await db.users.update_one(
+                {"email": clean_email},
+                {"$set": {"licenseKey": key_str, "tier": req.tier}}
+            )
+            logger.info(f"Admin {current_admin.email} generated new License Key {key_str} ({req.tier}) for {clean_email}")
         except Exception as e:
             logger.error(f"Error inserting license: {e}")
             raise HTTPException(status_code=500, detail="Failed to save license key.")
@@ -136,7 +150,7 @@ async def create_license(
         "license": {
             "id": doc_id,
             "licenseKey": key_str,
-            "userEmail": req.userEmail or "Unassigned",
+            "userEmail": clean_email,
             "tier": req.tier,
             "maxMachines": req.maxMachines,
             "boundHwids": [],
@@ -191,6 +205,25 @@ async def unbind_license_machines(
         if res.matched_count == 0:
             raise HTTPException(status_code=404, detail="License not found.")
     return {"success": True, "message": "Hardware bindings cleared. User can now bind a new PC."}
+
+class LicenseMachinesUpdateRequest(BaseModel):
+    maxMachines: int = Field(..., ge=1, le=20)
+
+@router.patch("/{lic_id}/machines")
+async def update_license_machines(
+    lic_id: str,
+    req: LicenseMachinesUpdateRequest,
+    current_admin: AdminResponse = Depends(require_roles([AdminRole.SUPER_ADMIN, AdminRole.ADMIN]))
+) -> Dict[str, Any]:
+    db = get_database()
+    if db is not None:
+        res = await db.licenses.update_one(
+            {"$or": [{"_id": lic_id}, {"licenseKey": lic_id}]},
+            {"$set": {"maxMachines": req.maxMachines, "updatedAt": utc_now()}}
+        )
+        if res.matched_count == 0:
+            raise HTTPException(status_code=404, detail="License not found.")
+    return {"success": True, "maxMachines": req.maxMachines, "message": f"Device limit updated to {req.maxMachines} PC(s)."}
 
 @router.delete("/{lic_id}")
 async def delete_license(

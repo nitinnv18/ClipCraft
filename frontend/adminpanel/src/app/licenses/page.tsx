@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { adminApi } from "@/lib/adminApi";
-import { AdminLicenseRow } from "@/types/admin";
+import { AdminLicenseRow, AdminUserRow } from "@/types/admin";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/Button";
 import { formatDate } from "@/lib/utils";
@@ -35,10 +35,13 @@ export default function AdminLicensesPage() {
   // Create Modal
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [createEmail, setCreateEmail] = useState("");
+  const [selectedUser, setSelectedUser] = useState<AdminUserRow | null>(null);
+  const [userSearchResults, setUserSearchResults] = useState<AdminUserRow[]>([]);
+  const [isSearchingUsers, setIsSearchingUsers] = useState(false);
+  const [showUserDropdown, setShowUserDropdown] = useState(false);
   const [createTier, setCreateTier] = useState("Studio Pro");
   const [createMachines, setCreateMachines] = useState(1);
   const [createDays, setCreateDays] = useState(365);
-  const [createNotes, setCreateNotes] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [createdKey, setCreatedKey] = useState<string | null>(null);
 
@@ -68,6 +71,36 @@ export default function AdminLicensesPage() {
     loadLicenses();
   }, [page, statusFilter]);
 
+  useEffect(() => {
+    if (!showCreateModal) return;
+    const query = createEmail.trim();
+    const timer = setTimeout(async () => {
+      setIsSearchingUsers(true);
+      try {
+        const res = await adminApi.listUsers({
+          search: query || undefined,
+          limit: 8,
+        });
+        const users = res.users || [];
+        setUserSearchResults(users);
+        if (query) {
+          const exact = users.find(
+            (u) => u.email.toLowerCase() === query.toLowerCase()
+          );
+          if (exact) {
+            setSelectedUser(exact);
+          }
+        }
+      } catch {
+        setUserSearchResults([]);
+      } finally {
+        setIsSearchingUsers(false);
+      }
+    }, 220);
+
+    return () => clearTimeout(timer);
+  }, [createEmail, showCreateModal]);
+
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setPage(1);
@@ -82,14 +115,17 @@ export default function AdminLicensesPage() {
 
   const handleCreateLicense = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!selectedUser) {
+      alert("Please search and select an existing registered user first.");
+      return;
+    }
     setIsSubmitting(true);
     try {
       const res = await adminApi.createLicense({
-        userEmail: createEmail.trim() || undefined,
+        userEmail: selectedUser.email,
         tier: createTier,
         maxMachines: createMachines,
         durationDays: createDays,
-        notes: createNotes.trim() || undefined,
       });
       setCreatedKey(res.license.licenseKey);
       loadLicenses();
@@ -130,6 +166,16 @@ export default function AdminLicensesPage() {
     }
   };
 
+  const handleUpdateMachines = async (id: string, nextCount: number) => {
+    const clamped = Math.max(1, Math.min(20, nextCount));
+    try {
+      await adminApi.updateLicenseMachines(id, clamped);
+      loadLicenses();
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : "Failed to update device limit.");
+    }
+  };
+
   const handleDelete = async (id: string) => {
     if (!window.confirm("Permanently delete this license record?")) return;
     try {
@@ -148,7 +194,7 @@ export default function AdminLicensesPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-xl font-bold tracking-tight text-white uppercase font-mono flex items-center gap-2">
-            <KeyRound className="w-5 h-5 text-amber-500" />
+            <KeyRound className="w-5 h-5 text-red-500" />
             Desktop Studio Licenses
           </h1>
           <p className="text-xs font-mono text-gray-400 mt-1">
@@ -162,6 +208,9 @@ export default function AdminLicensesPage() {
             size="sm"
             onClick={() => {
               setCreatedKey(null);
+              setCreateEmail("");
+              setSelectedUser(null);
+              setShowUserDropdown(false);
               setShowCreateModal(true);
             }}
             className="font-mono text-xs flex items-center gap-1.5"
@@ -183,7 +232,7 @@ export default function AdminLicensesPage() {
       </div>
 
       {/* Filter / Search Bar */}
-      <div className="bg-[#121316] border border-[#272a30] p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
         <form onSubmit={handleSearchSubmit} className="flex-1 flex items-center gap-2 max-w-md">
           <div className="relative flex-1">
             <input
@@ -191,15 +240,15 @@ export default function AdminLicensesPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search by license key or user email..."
-              className="w-full bg-[#181a1f] border border-[#30333d] px-3.5 py-2 text-xs font-mono text-white placeholder-gray-500 focus:outline-none focus:border-amber-500"
+              className="w-full h-9 bg-[#181a1f] border border-[#30333d] px-3.5 text-xs font-mono text-white placeholder-gray-500 focus:outline-none focus:border-amber-500"
             />
           </div>
-          <Button type="submit" variant="secondary" size="sm" className="font-mono text-xs">
+          <Button type="submit" variant="secondary" size="sm" className="h-9 px-3 font-mono text-xs">
             <Search className="w-3.5 h-3.5" />
           </Button>
         </form>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
           <div className="relative">
             <select
               value={statusFilter}
@@ -207,7 +256,7 @@ export default function AdminLicensesPage() {
                 setStatusFilter(e.target.value);
                 setPage(1);
               }}
-              className="bg-[#181a1f] border border-[#30333d] pl-3 pr-8 py-2 text-xs font-mono uppercase text-gray-200 focus:outline-none focus:border-amber-500 appearance-none cursor-pointer"
+              className="h-9 bg-[#181a1f] border border-[#30333d] pl-3 pr-8 text-xs font-mono uppercase text-gray-200 focus:outline-none focus:border-amber-500 appearance-none cursor-pointer"
             >
               <option value="">All Statuses</option>
               <option value="active">Active</option>
@@ -294,6 +343,24 @@ export default function AdminLicensesPage() {
                           >
                             {boundCount}/{lic.maxMachines} PCs
                           </span>
+                          <div className="flex items-center border border-[#2a2d36] bg-[#16181d]">
+                            <button
+                              onClick={() => handleUpdateMachines(lic.id, lic.maxMachines - 1)}
+                              disabled={lic.maxMachines <= 1}
+                              className="px-1.5 py-0.5 text-[10px] font-mono text-gray-300 hover:text-white disabled:opacity-30 cursor-pointer"
+                              title="Decrease device limit"
+                            >
+                              -
+                            </button>
+                            <button
+                              onClick={() => handleUpdateMachines(lic.id, lic.maxMachines + 1)}
+                              disabled={lic.maxMachines >= 20}
+                              className="px-1.5 py-0.5 text-[10px] font-mono text-amber-400 hover:text-amber-300 border-l border-[#2a2d36] disabled:opacity-30 cursor-pointer"
+                              title="Increase device limit"
+                            >
+                              +
+                            </button>
+                          </div>
                           {boundCount > 0 && (
                             <button
                               onClick={() => handleUnbind(lic.id)}
@@ -318,21 +385,21 @@ export default function AdminLicensesPage() {
                         <div className="flex items-center justify-end gap-1.5">
                           {lic.status === "active" ? (
                             <Button
-                              variant="outline"
+                              variant="danger"
                               size="sm"
                               onClick={() => handleRevoke(lic.id)}
-                              className="text-red-400 hover:text-red-300 border-red-900/50 hover:bg-red-950/30 font-mono text-[10px] py-1 h-auto"
+                              className="text-white hover:text-white font-mono text-[10px] py-1 h-auto"
                             >
-                              <Ban className="w-3 h-3 mr-1" /> Revoke
+                              <Ban className="w-3 h-3 mr-1 text-white" /> Revoke
                             </Button>
                           ) : (
                             <Button
                               variant="outline"
                               size="sm"
                               onClick={() => handleActivate(lic.id)}
-                              className="text-emerald-400 hover:text-emerald-300 border-emerald-900/50 hover:bg-emerald-950/30 font-mono text-[10px] py-1 h-auto"
+                              className="text-white hover:text-white border-emerald-900/50 hover:bg-emerald-950/30 font-mono text-[10px] py-1 h-auto"
                             >
-                              <CheckCircle2 className="w-3 h-3 mr-1" /> Activate
+                              <CheckCircle2 className="w-3 h-3 mr-1 text-emerald-400" /> Activate
                             </Button>
                           )}
                           <button
@@ -351,37 +418,37 @@ export default function AdminLicensesPage() {
             </table>
           </div>
         )}
-
-        {/* Pagination */}
-        {totalPages > 1 && (
-          <div className="p-4 border-t border-[#22252c] flex items-center justify-between text-xs font-mono text-gray-400">
-            <span>
-              Showing {licenses.length} of {total} licenses
-            </span>
-            <div className="flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                disabled={page <= 1}
-              >
-                <ChevronLeft className="w-3.5 h-3.5" />
-              </Button>
-              <span>
-                Page {page} of {totalPages}
-              </span>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                disabled={page >= totalPages}
-              >
-                <ChevronRight className="w-3.5 h-3.5" />
-              </Button>
-            </div>
-          </div>
-        )}
       </div>
+
+      {/* Pagination */}
+      {totalPages > 1 && (
+        <div className="py-1 flex items-center justify-between text-xs font-mono text-gray-400">
+          <span>
+            Showing {licenses.length} of {total} licenses
+          </span>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              disabled={page <= 1}
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+            </Button>
+            <span className="text-white font-bold">
+              Page {page} of {totalPages}
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              disabled={page >= totalPages}
+            >
+              <ChevronRight className="w-3.5 h-3.5" />
+            </Button>
+          </div>
+        </div>
+      )}
 
       {/* CREATE LICENSE MODAL */}
       {showCreateModal && (
@@ -438,17 +505,98 @@ export default function AdminLicensesPage() {
               </div>
             ) : (
               <form onSubmit={handleCreateLicense} className="space-y-4 font-mono text-xs">
-                <div>
+                <div className="relative">
                   <label className="block text-gray-400 uppercase font-bold mb-1">
-                    Assign User Email (Optional)
+                    Assign User Email <span className="text-red-400">*</span>
                   </label>
-                  <input
-                    type="email"
-                    value={createEmail}
-                    onChange={(e) => setCreateEmail(e.target.value)}
-                    placeholder="creator@example.com"
-                    className="w-full bg-[#181a1f] border border-[#30333d] px-3 py-2 text-white placeholder-gray-600 focus:outline-none focus:border-amber-500"
-                  />
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-gray-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="email"
+                      required
+                      value={createEmail}
+                      onFocus={() => setShowUserDropdown(true)}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setCreateEmail(val);
+                        setShowUserDropdown(true);
+                        if (selectedUser && val.trim().toLowerCase() !== selectedUser.email.toLowerCase()) {
+                          setSelectedUser(null);
+                        }
+                      }}
+                      placeholder="Search or paste registered user email..."
+                      className="w-full bg-[#181a1f] border border-[#30333d] pl-8 pr-8 py-2 text-white placeholder-gray-600 focus:outline-none focus:border-amber-500"
+                    />
+                    {createEmail && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCreateEmail("");
+                          setSelectedUser(null);
+                          setShowUserDropdown(true);
+                        }}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-500 hover:text-white"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  {showUserDropdown && !selectedUser && (
+                    <div className="absolute z-20 left-0 right-0 mt-1 max-h-48 overflow-y-auto bg-[#181a1f] border border-[#30333d] shadow-xl">
+                      {isSearchingUsers ? (
+                        <div className="px-3 py-2 text-gray-400">Searching registered users...</div>
+                      ) : userSearchResults.length > 0 ? (
+                        userSearchResults.map((u) => (
+                          <button
+                            key={u.id}
+                            type="button"
+                            onClick={() => {
+                              setCreateEmail(u.email);
+                              setSelectedUser(u);
+                              setShowUserDropdown(false);
+                            }}
+                            className="w-full text-left px-3 py-2 hover:bg-[#23262e] border-b border-[#24272e] last:border-b-0 flex items-center justify-between gap-2"
+                          >
+                            <div className="min-w-0">
+                              <div className="text-white font-semibold truncate">{u.email}</div>
+                              <div className="text-[10px] text-gray-500 truncate">
+                                ID: {u.id} {u.tier ? `• ${u.tier}` : ""}
+                              </div>
+                            </div>
+                            <span
+                              className={`px-1.5 py-0.5 text-[10px] uppercase font-bold ${
+                                u.status === "active"
+                                  ? "bg-emerald-950/60 text-emerald-400 border border-emerald-800/50"
+                                  : "bg-red-950/60 text-red-400 border border-red-800/50"
+                              }`}
+                            >
+                              {u.status}
+                            </span>
+                          </button>
+                        ))
+                      ) : (
+                        <div className="px-3 py-2 text-red-400">
+                          No registered user found. Only existing users can receive a license.
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {selectedUser ? (
+                    <div className="mt-1.5 flex items-center gap-1.5 text-[11px] text-emerald-400">
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>Registered account verified: {selectedUser.email}</span>
+                    </div>
+                  ) : createEmail.trim().length > 0 && !isSearchingUsers && userSearchResults.length === 0 ? (
+                    <div className="mt-1.5 text-[11px] text-red-400">
+                      User not found. License key can only be created for existing accounts.
+                    </div>
+                  ) : (
+                    <div className="mt-1 text-[10px] text-gray-500">
+                      Search & select an existing registered user account.
+                    </div>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
@@ -494,23 +642,15 @@ export default function AdminLicensesPage() {
                   </select>
                 </div>
 
-                <div>
-                  <label className="block text-gray-400 uppercase font-bold mb-1">Notes</label>
-                  <input
-                    type="text"
-                    value={createNotes}
-                    onChange={(e) => setCreateNotes(e.target.value)}
-                    placeholder="e.g. VIP Creator Partner / Early Access"
-                    className="w-full bg-[#181a1f] border border-[#30333d] px-3 py-2 text-white placeholder-gray-600 focus:outline-none focus:border-amber-500"
-                  />
-                </div>
-
                 <div className="flex items-center justify-end gap-3 pt-3 border-t border-[#272a30]">
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
-                    onClick={() => setShowCreateModal(false)}
+                    onClick={() => {
+                      setShowCreateModal(false);
+                      setShowUserDropdown(false);
+                    }}
                   >
                     Cancel
                   </Button>
@@ -518,7 +658,7 @@ export default function AdminLicensesPage() {
                     type="submit"
                     variant="primary"
                     size="sm"
-                    disabled={isSubmitting}
+                    disabled={isSubmitting || !selectedUser}
                   >
                     {isSubmitting ? "Generating..." : "Generate Key"}
                   </Button>

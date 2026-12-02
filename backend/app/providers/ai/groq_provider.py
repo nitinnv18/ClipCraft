@@ -224,6 +224,9 @@ class GroqProvider:
         system_prompt = (
             "You are a master viral video editor for TikTok, YouTube Shorts, and Instagram Reels. "
             "Analyze the given video transcript and extract the most engaging, high-retention viral moments. "
+            "Each moment MUST be a complete, self-contained story or insight: "
+            "START right at the beginning of a strong spoken hook/question (never mid-sentence), and "
+            "END right after a complete concluding punchline or takeaway (never cut off mid-thought). "
             "Each moment must have a punchy spoken hook, a viral title, and a high virality score (80-99). "
             "CRITICAL TIMELINE RULE: Distribute the requested clips across the ENTIRE duration of the video "
             "(e.g. early opening hook, mid-video drama/gameplay highlights, and late climax/plot twist). "

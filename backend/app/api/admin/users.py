@@ -43,34 +43,42 @@ async def list_users(
             if origin_filter:
                 query["origin"] = origin_filter.lower().strip()
 
-            total = await db.users.count_documents(query)
-            page_users = await db.users.find(query).sort("createdAt", -1).skip(skip).limit(limit).to_list(limit)
+            import asyncio
+            total, page_users = await asyncio.gather(
+                db.users.count_documents(query),
+                db.users.find(query, {"passwordHash": 0}).sort("createdAt", -1).skip(skip).limit(limit).to_list(limit),
+            )
 
-            # Fetch job/clip counts per user in one aggregation each
+            # Fetch job/clip counts and active licenses concurrently
             user_ids = [str(u["_id"]) for u in page_users]
-            job_counts = {
-                item["_id"]: item["count"]
-                async for item in db.jobs.aggregate([
-                    {"$match": {"userId": {"$in": user_ids}}},
-                    {"$group": {"_id": "$userId", "count": {"$sum": 1}}}
-                ])
-            }
-            clip_counts = {
-                item["_id"]: item["count"]
-                async for item in db.clips.aggregate([
-                    {"$match": {"userId": {"$in": user_ids}}},
-                    {"$group": {"_id": "$userId", "count": {"$sum": 1}}}
-                ])
-            }
-
-            # Batch-fetch active licenses by userEmail so verified desktop users always show real tier & origin
             user_emails = [str(u.get("email", "")).strip().lower() for u in page_users if u.get("email")]
+
+            job_agg_task = db.jobs.aggregate([
+                {"$match": {"userId": {"$in": user_ids}}},
+                {"$group": {"_id": "$userId", "count": {"$sum": 1}}}
+            ]).to_list(None) if user_ids else asyncio.sleep(0, result=[])
+
+            clip_agg_task = db.clips.aggregate([
+                {"$match": {"userId": {"$in": user_ids}}},
+                {"$group": {"_id": "$userId", "count": {"$sum": 1}}}
+            ]).to_list(None) if user_ids else asyncio.sleep(0, result=[])
+
+            lic_task = db.licenses.find(
+                {"userEmail": {"$in": user_emails}, "status": "active"},
+                {"userEmail": 1, "licenseKey": 1, "tier": 1, "boundHwids": 1}
+            ).to_list(None) if user_emails else asyncio.sleep(0, result=[])
+
+            job_agg_list, clip_agg_list, lic_list = await asyncio.gather(
+                job_agg_task, clip_agg_task, lic_task
+            )
+
+            job_counts = {item["_id"]: item["count"] for item in job_agg_list}
+            clip_counts = {item["_id"]: item["count"] for item in clip_agg_list}
             active_license_map: Dict[str, Dict[str, Any]] = {}
-            if user_emails:
-                async for lic in db.licenses.find({"userEmail": {"$in": user_emails}, "status": "active"}):
-                    em = str(lic.get("userEmail", "")).strip().lower()
-                    if em:
-                        active_license_map[em] = lic
+            for lic in lic_list:
+                em = str(lic.get("userEmail", "")).strip().lower()
+                if em:
+                    active_license_map[em] = lic
 
             user_rows = []
             for u in page_users:
@@ -176,26 +184,36 @@ async def get_user_detail(user_id: str, current_admin: AdminResponse = Depends(g
     if not user_doc:
         raise HTTPException(status_code=404, detail="User not found.")
 
-    # Get User Jobs
-    all_jobs = memory_store.get_all_jobs()
-    all_clips = memory_store.get_all_clips()
+    # Get User Jobs & Clips
+    user_jobs = []
+    total_jobs_count = 0
+    total_clips_count = 0
+    completed_jobs = 0
+    failed_jobs = 0
+
     if db is not None:
         try:
-            mongo_jobs = await db.jobs.find({"userId": user_id}).to_list(100)
-            if mongo_jobs:
-                all_jobs = mongo_jobs
-            mongo_clips = await db.clips.find({"userId": user_id}).to_list(100)
-            if mongo_clips:
-                all_clips = mongo_clips
+            import asyncio
+            total_jobs_count, completed_jobs, failed_jobs, total_clips_count, user_jobs = await asyncio.gather(
+                db.jobs.count_documents({"userId": user_id}),
+                db.jobs.count_documents({"userId": user_id, "status": "completed"}),
+                db.jobs.count_documents({"userId": user_id, "status": {"$in": ["failed", "error"]}}),
+                db.clips.count_documents({"userId": user_id}),
+                db.jobs.find({"userId": user_id}, {"settings": 0, "clips": 0}).sort("createdAt", -1).limit(50).to_list(50),
+            )
         except Exception:
             pass
+    else:
+        all_jobs = memory_store.get_all_jobs()
+        all_clips = memory_store.get_all_clips()
+        user_jobs = [j for j in all_jobs if str(j.get("userId")) == user_id]
+        user_clips = [c for c in all_clips if str(c.get("userId")) == user_id]
+        total_jobs_count = len(user_jobs)
+        total_clips_count = len(user_clips)
+        completed_jobs = len([j for j in user_jobs if j.get("status") == "completed"])
+        failed_jobs = len([j for j in user_jobs if j.get("status") in ["failed", "error"]])
 
-    user_jobs = [j for j in all_jobs if str(j.get("userId")) == user_id]
-    user_clips = [c for c in all_clips if str(c.get("userId")) == user_id]
-
-    completed_jobs = len([j for j in user_jobs if j.get("status") == "completed"])
-    failed_jobs = len([j for j in user_jobs if j.get("status") in ["failed", "error"]])
-    storage_mb = round((len(user_clips) * 12) + (len(user_jobs) * 0.4), 1)
+    storage_mb = round((total_clips_count * 12) + (total_jobs_count * 0.4), 1)
 
     return {
         "user": {
@@ -209,10 +227,10 @@ async def get_user_detail(user_id: str, current_admin: AdminResponse = Depends(g
             "suspendedBy": user_doc.get("suspendedBy")
         },
         "usage": {
-            "totalJobs": len(user_jobs),
+            "totalJobs": total_jobs_count,
             "completedJobs": completed_jobs,
             "failedJobs": failed_jobs,
-            "totalClips": len(user_clips),
+            "totalClips": total_clips_count,
             "storageMb": storage_mb
         },
         "recentJobs": [

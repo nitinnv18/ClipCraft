@@ -9,6 +9,7 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/Button";
 import { formatDate, formatDateTime } from "@/lib/utils";
 import {
+  Settings,
   Save,
   CheckCircle2,
   AlertTriangle,
@@ -107,14 +108,15 @@ export default function AdminSettingsPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Top Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-[#121316] border border-[#272a30] p-4">
+      {/* Page Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-sm font-bold uppercase text-white font-mono">
+          <h1 className="text-xl font-bold tracking-tight text-white uppercase font-mono flex items-center gap-2">
+            <Settings className="w-5 h-5 text-red-500" />
             System Settings &amp; Access Control
           </h1>
-          <p className="text-[11px] font-mono text-gray-400">
-            Configure system operational parameters, concurrency limits, maintenance mode, and administrator roles.
+          <p className="text-xs font-mono text-gray-400 mt-1">
+            Configure system operational parameters, concurrency limits, maintenance mode, and administrator roles
           </p>
         </div>
 
@@ -127,7 +129,7 @@ export default function AdminSettingsPage() {
       </div>
 
       {/* Tabs */}
-      <div className="flex items-center gap-2 border-b border-[#24272e] pb-2 font-mono text-xs uppercase">
+      <div className="flex items-center gap-2 border-b border-[#24272e] pb-2 font-mono text-xs uppercase overflow-x-auto whitespace-nowrap">
         <button
           onClick={() => setActiveTab("general")}
           className={`px-4 py-2 border transition-colors ${

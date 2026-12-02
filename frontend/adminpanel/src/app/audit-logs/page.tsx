@@ -57,22 +57,23 @@ export default function AdminAuditLogsPage() {
   return (
     <div className="flex flex-col gap-6">
       {/* Top Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-[#121316] border border-[#272a30] p-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-sm font-bold uppercase text-white font-mono">
+          <h1 className="text-xl font-bold tracking-tight text-white uppercase font-mono flex items-center gap-2">
+            <ShieldAlert className="w-5 h-5 text-red-500" />
             Administrative Audit Trail
           </h1>
-          <p className="text-[11px] font-mono text-gray-400">
-            Immutable log of sensitive administrator actions, suspensions, deletions, retries, and configuration changes.
+          <p className="text-xs font-mono text-gray-400 mt-1">
+            Immutable log of sensitive administrator actions, suspensions, deletions, retries, and configuration changes
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
           <div className="relative">
             <select
               value={actionFilter}
               onChange={(e) => handleActionFilterChange(e.target.value)}
-              className="bg-[#181a1f] border border-[#30333d] pl-3 pr-8 py-2 text-xs font-mono uppercase text-gray-200 focus:outline-none focus:border-amber-500 appearance-none cursor-pointer"
+              className="h-9 bg-[#181a1f] border border-[#30333d] pl-3 pr-8 text-xs font-mono uppercase text-gray-200 focus:outline-none focus:border-amber-500 appearance-none cursor-pointer"
             >
               <option value="">All Audit Actions</option>
               <option value="ADMIN_LOGIN">ADMIN_LOGIN</option>
@@ -89,8 +90,8 @@ export default function AdminAuditLogsPage() {
             <ChevronDown className="w-3.5 h-3.5 text-gray-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           </div>
 
-          <Button variant="outline" size="sm" onClick={loadAuditLogs} className="font-mono text-xs">
-            <RefreshCw className="w-3 h-3" />
+          <Button variant="outline" size="sm" onClick={loadAuditLogs} className="h-9 px-3 font-mono text-xs">
+            <RefreshCw className="w-3.5 h-3.5" />
           </Button>
         </div>
       </div>
@@ -153,9 +154,11 @@ export default function AdminAuditLogsPage() {
             </table>
           </div>
         )}
+      </div>
 
-        {/* Pagination Bar */}
-        <div className="p-3 bg-[#101114] border-t border-[#22252c] flex items-center justify-between text-xs font-mono text-gray-400">
+      {/* Pagination Bar */}
+      {totalPages > 1 && (
+        <div className="py-1 flex items-center justify-between text-xs font-mono text-gray-400">
           <div>
             Showing {auditLogs.length} of {total} audit records
           </div>
@@ -179,7 +182,7 @@ export default function AdminAuditLogsPage() {
             </button>
           </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

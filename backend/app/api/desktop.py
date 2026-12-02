@@ -5,6 +5,7 @@ import httpx
 from datetime import datetime
 from typing import Optional, Dict, Any, List, Literal
 from fastapi import APIRouter, HTTPException, UploadFile, File, Form, Query, Request, Depends
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.db.mongodb import get_database
@@ -93,6 +94,18 @@ async def activate_desktop_license(req: LicenseActivateRequest, request: Request
             expires_at = lic.get("expiresAt")
             if expires_at and isinstance(expires_at, datetime) and expires_at < now:
                 raise HTTPException(status_code=403, detail="This license key has expired.")
+
+            # Enforce email ownership: if license is assigned to an email, reject any other email
+            lic_email = (lic.get("userEmail") or "").strip().lower()
+            caller_email = (req.userEmail or "").strip().lower()
+            auth_header = request.headers.get("Authorization", "")
+            if auth_header.startswith("Bearer "):
+                jwt_payload = decode_access_token(auth_header.split(" ", 1)[1].strip())
+                if jwt_payload and jwt_payload.get("email"):
+                    caller_email = str(jwt_payload.get("email")).strip().lower()
+
+            if lic_email and caller_email != lic_email:
+                raise HTTPException(status_code=403, detail="This license key is not valid.")
 
             bound_hwids: List[str] = lic.get("boundHwids") or []
             max_machines = lic.get("maxMachines", 1)
@@ -441,15 +454,24 @@ async def sync_desktop_job(
         "origin": "app"
     }
 
+def _pick_release_asset(assets: List[Dict[str, Any]], platform: str) -> Optional[Dict[str, Any]]:
+    for a in assets:
+        name = a.get("name", "").lower()
+        if platform == "mac" and (name.endswith(".dmg") or name.endswith(".zip")):
+            return a
+        if platform == "win" and name.endswith(".exe"):
+            return a
+    return None
+
 # 4. In-App Auto-Update Proxy (Supports 100% PRIVATE GitHub Repositories)
 @router.get("/updates/latest")
 async def check_desktop_update(
+    request: Request,
     platform: Literal["mac", "win"] = "mac",
     currentVersion: str = "1.0.0",
-    _client: Dict[str, Any] = Depends(verify_desktop_client),
 ) -> Dict[str, Any]:
     """Secure Proxy for Desktop App In-App Updates.
-    Allows repository to stay 100% PRIVATE while delivering updates seamlessly.
+    Allows repository to stay 100% PRIVATE while hiding GitHub username/URLs from users.
     """
     repo = os.getenv("GITHUB_RELEASE_REPO", "raikishan109/clipcraft-desktop")
     github_token = os.getenv("GITHUB_TOKEN", "")
@@ -465,19 +487,14 @@ async def check_desktop_update(
             data = resp.json()
             latest_tag = (data.get("tag_name") or "").lstrip("v")
 
-            # Match appropriate binary for target OS
             assets = data.get("assets", [])
-            target_asset = None
-            for a in assets:
-                name = a.get("name", "").lower()
-                if platform == "mac" and (name.endswith(".dmg") or name.endswith(".zip")):
-                    target_asset = a
-                    break
-                elif platform == "win" and name.endswith(".exe"):
-                    target_asset = a
-                    break
-
+            target_asset = _pick_release_asset(assets, platform)
             has_update = bool(latest_tag and latest_tag != currentVersion)
+
+            base_url = str(request.base_url).rstrip("/")
+            if base_url.startswith("http://") and "onrender.com" in base_url:
+                base_url = base_url.replace("http://", "https://", 1)
+            proxy_download_url = f"{base_url}/api/desktop/updates/download?platform={platform}"
 
             return {
                 "hasUpdate": has_update,
@@ -485,7 +502,7 @@ async def check_desktop_update(
                 "currentVersion": currentVersion,
                 "releaseName": data.get("name") or f"Version {latest_tag}",
                 "releaseNotes": data.get("body") or "Performance improvements & bug fixes.",
-                "downloadUrl": target_asset.get("browser_download_url") if target_asset else (data.get("html_url") or ""),
+                "downloadUrl": proxy_download_url if target_asset else "",
                 "fileName": target_asset.get("name") if target_asset else f"ClipCraft-{latest_tag}.{'dmg' if platform == 'mac' else 'exe'}",
                 "fileSize": target_asset.get("size") if target_asset else 0,
             }
@@ -497,3 +514,55 @@ async def check_desktop_update(
         "currentVersion": currentVersion,
         "latestVersion": currentVersion,
     }
+
+# 5. Private Release Binary Stream Proxy (Used by Website Download Buttons & In-App Updater)
+@router.get("/updates/download")
+async def download_desktop_release(
+    platform: Literal["mac", "win"] = "win",
+):
+    """Streams the latest Mac (.dmg) or Windows (.exe) installer from the private GitHub release
+    without exposing the GitHub repo, username, or token to end users.
+    """
+    repo = os.getenv("GITHUB_RELEASE_REPO", "raikishan109/clipcraft-desktop")
+    github_token = os.getenv("GITHUB_TOKEN", "")
+
+    api_headers = {"User-Agent": "ClipCraft-Backend"}
+    if github_token:
+        api_headers["Authorization"] = f"Bearer {github_token}"
+
+    client = await get_http_client()
+    rel_resp = await client.get(f"https://api.github.com/repos/{repo}/releases/latest", headers=api_headers, timeout=15.0)
+    if rel_resp.status_code != 200:
+        raise HTTPException(status_code=404, detail="No published desktop release found.")
+
+    rel_data = rel_resp.json()
+    target_asset = _pick_release_asset(rel_data.get("assets", []), platform)
+    if not target_asset:
+        raise HTTPException(status_code=404, detail=f"No {platform} installer found in latest release.")
+
+    asset_url = target_asset.get("url")
+    file_name = target_asset.get("name") or f"ClipCraft-Studio.{'dmg' if platform == 'mac' else 'exe'}"
+    file_size = target_asset.get("size")
+
+    stream_headers = {
+        "User-Agent": "ClipCraft-Backend",
+        "Accept": "application/octet-stream",
+    }
+    if github_token:
+        stream_headers["Authorization"] = f"Bearer {github_token}"
+
+    async def asset_stream():
+        async with httpx.AsyncClient(follow_redirects=True, timeout=300.0) as dl_client:
+            async with dl_client.stream("GET", asset_url, headers=stream_headers) as r:
+                if r.status_code != 200:
+                    raise HTTPException(status_code=502, detail="Failed to stream release asset.")
+                async for chunk in r.aiter_bytes(chunk_size=1024 * 128):
+                    yield chunk
+
+    resp_headers = {
+        "Content-Disposition": f'attachment; filename="{file_name}"',
+    }
+    if file_size:
+        resp_headers["Content-Length"] = str(file_size)
+
+    return StreamingResponse(asset_stream(), media_type="application/octet-stream", headers=resp_headers)

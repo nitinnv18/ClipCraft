@@ -47,7 +47,14 @@ class MemoryStore:
                 return u
         return None
 
+    def _cap_dict(self, store: Dict[str, Any], max_items: int = 500):
+        while len(store) >= max_items:
+            oldest_key = next(iter(store))
+            del store[oldest_key]
+
     def set_user(self, user_id: str, data: Dict[str, Any]):
+        if user_id not in self.users:
+            self._cap_dict(self.users, 500)
         self.users[user_id] = data
 
     def get_all_users(self) -> List[Dict[str, Any]]:
@@ -96,6 +103,8 @@ class MemoryStore:
         return self.jobs.get(job_id)
 
     def set_job(self, job_id: str, data: Dict[str, Any]):
+        if job_id not in self.jobs:
+            self._cap_dict(self.jobs, 500)
         self.jobs[job_id] = data
 
     def get_all_jobs(self) -> List[Dict[str, Any]]:
@@ -115,6 +124,8 @@ class MemoryStore:
 
     # --- Clips ---
     def add_clip(self, clip_id: str, clip_data: Dict[str, Any]):
+        if clip_id not in self.clips:
+            self._cap_dict(self.clips, 1500)
         self.clips[clip_id] = clip_data
 
     def get_clip(self, clip_id: str) -> Optional[Dict[str, Any]]:

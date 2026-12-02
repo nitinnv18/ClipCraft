@@ -76,7 +76,7 @@ async def list_admin_jobs(
             query = {"$and": and_conditions} if and_conditions else {}
 
             total = await db.jobs.count_documents(query)
-            page_jobs = await db.jobs.find(query).sort("createdAt", -1).skip(skip).limit(limit).to_list(limit)
+            page_jobs = await db.jobs.find(query, {"settings": 0, "clips": 0}).sort("createdAt", -1).skip(skip).limit(limit).to_list(limit)
 
             # Batch-fetch emails for page-slice only
             user_ids = list({str(j.get("userId")) for j in page_jobs if j.get("userId")})

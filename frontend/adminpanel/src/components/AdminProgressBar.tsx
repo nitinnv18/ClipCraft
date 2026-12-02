@@ -92,7 +92,7 @@ export const AdminProgressBar: React.FC = () => {
   return (
     <div className="fixed top-0 left-0 right-0 z-[9999999] pointer-events-none h-[2.5px] bg-transparent">
       <div
-        className="h-full bg-gradient-to-r from-red-600 via-rose-500 to-amber-500 shadow-[0_0_12px_rgba(239,68,68,0.9)] transition-all duration-150 ease-out"
+        className="h-full bg-red-600 shadow-[0_0_12px_rgba(239,68,68,0.9)] transition-all duration-150 ease-out"
         style={{
           width: `${progress}%`,
           opacity: progress === 100 ? 0 : 1,

@@ -56,6 +56,6 @@ export function GoogleAnalytics({ gaId: propGaId }: { gaId?: string }) {
 declare global {
   interface Window {
     dataLayer: unknown[];
-    gtag: (...args: unknown[]) => void;
+    gtag: (..._args: unknown[]) => void;
   }
 }

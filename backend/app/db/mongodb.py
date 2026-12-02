@@ -47,6 +47,7 @@ async def connect_to_mongo():
         await db_instance.db.users.create_index("email", unique=True)
         await db_instance.db.users.create_index("createdAt")
         await db_instance.db.users.create_index("origin")
+        await db_instance.db.jobs.create_index("id", sparse=True)
         await db_instance.db.jobs.create_index("userId")
         await db_instance.db.jobs.create_index("status")
         await db_instance.db.jobs.create_index("origin")
@@ -55,6 +56,7 @@ async def connect_to_mongo():
         await db_instance.db.jobs.create_index([("userId", 1), ("createdAt", -1)])
         await db_instance.db.jobs.create_index([("status", 1), ("createdAt", -1)])
         await db_instance.db.jobs.create_index([("status", 1), ("updatedAt", -1)])
+        await db_instance.db.clips.create_index("id", sparse=True)
         await db_instance.db.clips.create_index("jobId")
         await db_instance.db.clips.create_index("userId")
         await db_instance.db.clips.create_index("createdAt")
@@ -66,6 +68,7 @@ async def connect_to_mongo():
         await db_instance.db.admins.create_index("email", unique=True)
         await db_instance.db.audit_logs.create_index("createdAt")
         await db_instance.db.audit_logs.create_index("adminId")
+        await db_instance.db.audit_logs.create_index("action")
     except Exception as e:
         logger.warning(f"MongoDB connection notice: {e}. Operating in resilient mode.")
         db_instance.is_connected = False

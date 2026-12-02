@@ -62,7 +62,7 @@ export default function AdminUsersPage() {
 
   useEffect(() => {
     loadUsers();
-  }, [page, statusFilter]);
+  }, [page, statusFilter, originFilter]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -133,8 +133,19 @@ export default function AdminUsersPage() {
         />
       )}
 
+      {/* Page Header */}
+      <div>
+        <h1 className="text-xl font-bold tracking-tight text-white uppercase font-mono flex items-center gap-2">
+          <Users className="w-5 h-5 text-red-500" />
+          User Management
+        </h1>
+        <p className="text-xs font-mono text-gray-400 mt-1">
+          Manage registered user accounts, desktop/web origin, and account access controls
+        </p>
+      </div>
+
       {/* Header & Filter Controls */}
-      <div className="bg-[#121316] border border-[#272a30] p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
         {/* Search */}
         <form onSubmit={handleSearchSubmit} className="flex-1 flex items-center gap-2 max-w-md">
           <div className="relative flex-1">
@@ -143,16 +154,16 @@ export default function AdminUsersPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search by email or user ID..."
-              className="w-full bg-[#181a1f] border border-[#30333d] px-3.5 py-2 text-xs font-mono text-white placeholder-gray-500 focus:outline-none focus:border-amber-500"
+              className="w-full h-9 bg-[#181a1f] border border-[#30333d] px-3.5 text-xs font-mono text-white placeholder-gray-500 focus:outline-none focus:border-amber-500"
             />
           </div>
-          <Button type="submit" variant="secondary" size="sm" className="font-mono text-xs">
+          <Button type="submit" variant="secondary" size="sm" className="h-9 px-3 font-mono text-xs">
             <Search className="w-3.5 h-3.5" />
           </Button>
         </form>
 
         {/* Filters */}
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <div className="relative">
             <select
               value={statusFilter}
@@ -160,7 +171,7 @@ export default function AdminUsersPage() {
                 setStatusFilter(e.target.value);
                 setPage(1);
               }}
-              className="bg-[#181a1f] border border-[#30333d] pl-3 pr-8 py-2 text-xs font-mono uppercase text-gray-200 focus:outline-none focus:border-amber-500 appearance-none cursor-pointer"
+              className="h-9 bg-[#181a1f] border border-[#30333d] pl-3 pr-8 text-xs font-mono uppercase text-gray-200 focus:outline-none focus:border-amber-500 appearance-none cursor-pointer"
             >
               <option value="">All Statuses</option>
               <option value="active">Active Only</option>
@@ -176,7 +187,7 @@ export default function AdminUsersPage() {
                 setOriginFilter(e.target.value);
                 setPage(1);
               }}
-              className="bg-[#181a1f] border border-[#30333d] pl-3 pr-8 py-2 text-xs font-mono uppercase text-gray-200 focus:outline-none focus:border-amber-500 appearance-none cursor-pointer"
+              className="h-9 bg-[#181a1f] border border-[#30333d] pl-3 pr-8 text-xs font-mono uppercase text-gray-200 focus:outline-none focus:border-amber-500 appearance-none cursor-pointer"
             >
               <option value="">All Origins</option>
               <option value="app">App (Desktop)</option>
@@ -185,8 +196,8 @@ export default function AdminUsersPage() {
             <ChevronDown className="w-3.5 h-3.5 text-gray-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           </div>
 
-          <Button variant="outline" size="sm" onClick={loadUsers} className="font-mono text-xs">
-            <RefreshCw className="w-3 h-3" />
+          <Button variant="outline" size="sm" onClick={loadUsers} className="h-9 px-3 font-mono text-xs">
+            <RefreshCw className="w-3.5 h-3.5" />
           </Button>
         </div>
       </div>
@@ -312,9 +323,11 @@ export default function AdminUsersPage() {
             </table>
           </div>
         )}
+      </div>
 
-        {/* Pagination Bar */}
-        <div className="p-3 bg-[#101114] border-t border-[#22252c] flex items-center justify-between text-xs font-mono text-gray-400">
+      {/* Pagination Bar */}
+      {totalPages > 1 && (
+        <div className="py-1 flex items-center justify-between text-xs font-mono text-gray-400">
           <div>
             Showing {users.length} of {total} registered users
           </div>
@@ -338,7 +351,7 @@ export default function AdminUsersPage() {
             </button>
           </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

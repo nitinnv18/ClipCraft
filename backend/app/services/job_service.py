@@ -244,7 +244,7 @@ class JobService:
         clips = []
         if db is not None:
             try:
-                cursor = db.clips.find({"jobId": job_id}).sort("score", -1)
+                cursor = db.clips.find({"jobId": job_id}, {"videoUrl": 1, "thumbnailUrl": 1}).sort("score", -1)
                 async for c in cursor:
                     c["id"] = c.get("_id", c.get("id"))
                     clips.append(c)
@@ -286,7 +286,7 @@ class JobService:
         clips = []
         if db is not None:
             try:
-                cursor = db.clips.find({"jobId": job_id}).sort("score", -1)
+                cursor = db.clips.find({"jobId": job_id}, {"videoUrl": 1, "thumbnailUrl": 1}).sort("score", -1)
                 async for c in cursor:
                     c["id"] = c.get("_id", c.get("id"))
                     clips.append(c)
@@ -309,7 +309,7 @@ class JobService:
         if db is not None:
             try:
                 public_media_root = os.path.abspath(os.path.join(settings.TEMP_STORAGE_DIR, "public_media"))
-                cursor = db.clips.find({"jobId": job_id})
+                cursor = db.clips.find({"jobId": job_id}, {"videoUrl": 1, "thumbnailUrl": 1})
                 async for c in cursor:
                     for url_field in [c.get("videoUrl"), c.get("thumbnailUrl")]:
                         if url_field and url_field.startswith("/api/media/"):

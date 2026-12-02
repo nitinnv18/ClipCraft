@@ -9,7 +9,7 @@ class LicenseStatus(str, Enum):
     EXPIRED = "expired"
 
 class LicenseCreateRequest(BaseModel):
-    userEmail: Optional[str] = None
+    userEmail: str = Field(..., min_length=3, max_length=254)
     tier: str = Field(default="Studio Pro")
     maxMachines: int = Field(default=1, ge=1, le=10)
     durationDays: int = Field(default=365, ge=1, le=3650)
@@ -18,5 +18,6 @@ class LicenseCreateRequest(BaseModel):
 class LicenseActivateRequest(BaseModel):
     licenseKey: str = Field(..., min_length=4, max_length=64)
     hwid: str = Field(..., min_length=8, max_length=128, pattern=r"^[a-zA-Z0-9_-]+$")
+    userEmail: Optional[str] = None
     deviceName: Optional[str] = None
     osInfo: Optional[str] = None

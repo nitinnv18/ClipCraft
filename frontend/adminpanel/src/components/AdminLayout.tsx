@@ -36,9 +36,9 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({ children 
   }
 
   return (
-    <div className="min-h-screen bg-[#0a0b0d] text-[#f3f4f6] flex flex-row">
+    <div className="h-screen overflow-hidden bg-[#0a0b0d] text-[#f3f4f6] flex flex-row overscroll-none">
       {/* Desktop Sidebar */}
-      <div className="hidden md:block w-64 flex-shrink-0 sticky top-0 h-screen">
+      <div className="hidden md:block w-64 flex-shrink-0 h-screen">
         <AdminSidebar />
       </div>
 
@@ -56,9 +56,9 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       )}
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 min-h-screen">
+      <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
         <AdminHeader onToggleMobile={() => setMobileDrawerOpen(true)} />
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 flex flex-col max-w-7xl w-full mx-auto">
+        <main className="flex-1 overflow-y-auto overflow-x-hidden overscroll-none p-3 sm:p-6 lg:p-8 pb-10 flex flex-col max-w-7xl w-full mx-auto">
           {children}
         </main>
       </div>

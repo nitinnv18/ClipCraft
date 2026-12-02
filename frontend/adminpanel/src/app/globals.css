@@ -34,8 +34,7 @@
 html {
   scroll-behavior: smooth;
   scroll-padding-top: 80px;
-  overflow-y: scroll;
-  scrollbar-gutter: stable;
+  overscroll-behavior: none;
 }
 
 body {
@@ -46,6 +45,7 @@ body {
   padding: 0;
   -webkit-font-smoothing: antialiased;
   min-height: 100vh;
+  overscroll-behavior: none;
 }
 
 /* Custom Scrollbar - Sharp & Minimal */

@@ -7,6 +7,7 @@ import { AdminStorageData } from "@/types/admin";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Button } from "@/components/ui/Button";
 import {
+  HardDrive,
   Film,
   Image as ImageIcon,
   Trash2,
@@ -16,7 +17,6 @@ import {
   Database,
   Server,
   AlertTriangle,
-  Sparkles,
 } from "lucide-react";
 
 type CleanupCategory = "temp" | "thumbnails" | "clips" | "database" | "all";
@@ -150,22 +150,15 @@ export default function AdminStoragePage() {
         />
       )}
 
-      {/* Top Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-[#121316] border border-[#272a30] p-4">
+      {/* Page Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2 mb-1">
-            <span className="text-[10px] font-mono uppercase px-2 py-0.5 bg-sky-500/10 text-sky-400 border border-sky-500/30">
-              CDN: Video &amp; Thumbnails
-            </span>
-            <span className="text-[10px] font-mono uppercase px-2 py-0.5 bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
-              MongoDB: Metadata
-            </span>
-          </div>
-          <h1 className="text-sm font-bold uppercase text-white font-mono">
-            Storage &amp; Media Lifecycle Management
+          <h1 className="text-xl font-bold tracking-tight text-white uppercase font-mono flex items-center gap-2">
+            <HardDrive className="w-5 h-5 text-red-500" />
+            Storage &amp; Media Lifecycle
           </h1>
-          <p className="text-[11px] font-mono text-gray-400">
-            Monitor and clean Cloudinary CDN clips, thumbnail covers, MongoDB database documents, and scratch disk cache.
+          <p className="text-xs font-mono text-gray-400 mt-1">
+            Monitor and clean Cloudinary CDN clips, thumbnail covers, MongoDB documents, and scratch disk cache
           </p>
         </div>
 
@@ -176,7 +169,7 @@ export default function AdminStoragePage() {
             onClick={() => openCleanupModal("all")}
             className="flex items-center gap-1.5 font-mono text-xs font-bold"
           >
-            <Sparkles className="w-3.5 h-3.5" />
+            <Trash2 className="w-3.5 h-3.5" />
             <span>Master Clean (All)</span>
           </Button>
 
@@ -428,7 +421,7 @@ export default function AdminStoragePage() {
             onClick={() => openCleanupModal("all")}
             className="w-full flex items-center justify-center gap-2 font-bold uppercase tracking-wider text-xs"
           >
-            <Sparkles className="w-4 h-4" />
+            <Trash2 className="w-4 h-4" />
             <span>Master Cleanup: Purge All Storage Layers</span>
           </Button>
         </div>

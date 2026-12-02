@@ -4,7 +4,6 @@ import { cookies } from "next/headers";
 import "./globals.css";
 import { AdminAuthProvider } from "@/context/AdminAuthContext";
 import { AdminLayout } from "@/components/AdminLayout";
-import { DesktopOnlyGuard } from "@/components/DesktopOnlyGuard";
 import { AdminProgressBar } from "@/components/AdminProgressBar";
 
 export const metadata: Metadata = {
@@ -55,11 +54,9 @@ export default async function RootLayout({
         <Suspense fallback={null}>
           <AdminProgressBar />
         </Suspense>
-        <DesktopOnlyGuard>
-          <AdminAuthProvider initialAdmin={initialAdmin}>
-            <AdminLayout>{children}</AdminLayout>
-          </AdminAuthProvider>
-        </DesktopOnlyGuard>
+        <AdminAuthProvider initialAdmin={initialAdmin}>
+          <AdminLayout>{children}</AdminLayout>
+        </AdminAuthProvider>
       </body>
     </html>
   );

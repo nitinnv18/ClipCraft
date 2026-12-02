@@ -1,16 +1,5 @@
 import os
 import re
-import anyio
-from fastapi import APIRouter, HTTPException, Request, status
-from fastapi.responses import StreamingResponse, FileResponse, Response
-from app.core.config import settings
-
-router = APIRouter(prefix="/media", tags=["Media"])
-
-ALLOWED_MEDIA_FOLDERS = {"clips", "thumbnails"}
-
-import os
-import re
 from typing import Optional
 import anyio
 from fastapi import APIRouter, HTTPException, Request, Query, status
@@ -53,8 +42,8 @@ async def get_media_file(
             raw_token = auth_header[7:].strip()
         elif request.cookies.get("clipcraft_token"):
             raw_token = request.cookies.get("clipcraft_token")
-        elif request.cookies.get("admin_token"):
-            raw_token = request.cookies.get("admin_token")
+        elif request.cookies.get("clipcraft_admin_token") or request.cookies.get("admin_token"):
+            raw_token = request.cookies.get("clipcraft_admin_token") or request.cookies.get("admin_token")
 
     if not raw_token:
         raise HTTPException(
@@ -98,17 +87,18 @@ async def get_media_file(
                     clip = c
                     break
 
-        # 2. Look in database clips
+        # 2. Look in database clips (indexed lookup first, regex fallback only if needed)
         if not clip and db is not None:
             try:
-                clip = await db.clips.find_one({
-                    "$or": [
-                        {"_id": base_name},
-                        {"id": base_name},
-                        {"videoUrl": {"$regex": re.escape(filename)}},
-                        {"thumbnailUrl": {"$regex": re.escape(filename)}}
-                    ]
-                })
+                proj = {"userId": 1, "jobId": 1}
+                clip = await db.clips.find_one({"$or": [{"_id": base_name}, {"id": base_name}]}, proj)
+                if not clip:
+                    clip = await db.clips.find_one({
+                        "$or": [
+                            {"videoUrl": {"$regex": re.escape(filename)}},
+                            {"thumbnailUrl": {"$regex": re.escape(filename)}}
+                        ]
+                    }, proj)
             except Exception:
                 pass
 
@@ -119,7 +109,7 @@ async def get_media_file(
                 job = memory_store.get_job(job_id)
                 if not job and db is not None:
                     try:
-                        job = await db.jobs.find_one({"_id": job_id})
+                        job = await db.jobs.find_one({"_id": job_id}, {"userId": 1})
                     except Exception:
                         pass
                 if job:
@@ -139,13 +129,9 @@ async def get_media_file(
                         break
             if not job and db is not None:
                 try:
-                    job = await db.jobs.find_one({
-                        "$or": [
-                            {"_id": base_name},
-                            {"id": base_name},
-                            {"thumbnail": {"$regex": re.escape(filename)}}
-                        ]
-                    })
+                    job = await db.jobs.find_one({"$or": [{"_id": base_name}, {"id": base_name}]}, {"userId": 1})
+                    if not job:
+                        job = await db.jobs.find_one({"thumbnail": {"$regex": re.escape(filename)}}, {"userId": 1})
                 except Exception:
                     pass
             if job:

@@ -64,7 +64,7 @@ export default function AdminSystemHealthPage() {
     const interval = setInterval(() => {
       if (typeof document !== "undefined" && document.hidden) return;
       loadHealth();
-    }, 10000);
+    }, 20000);
     return () => clearInterval(interval);
   }, []);
 
@@ -133,18 +133,16 @@ export default function AdminSystemHealthPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Top Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-[#121316] border border-[#272a30] p-4">
-        <div className="flex items-center gap-3">
-          <div className={`w-3 h-3 inline-block ${error ? "bg-red-500" : "bg-emerald-500 animate-pulse"}`}></div>
-          <div>
-            <h1 className="text-sm font-bold uppercase text-white font-mono">
-              System Health &amp; Infrastructure Matrix
-            </h1>
-            <p className="text-[11px] font-mono text-gray-400">
-              Environment: <span className="text-amber-400 uppercase font-bold">{data?.environment || "Unknown"}</span> &bull; Updated {data?.timestamp ? formatTime(data.timestamp) : (error ? "Check Failed" : "")}
-            </p>
-          </div>
+      {/* Page Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-xl font-bold tracking-tight text-white uppercase font-mono flex items-center gap-2">
+            <Server className="w-5 h-5 text-red-500" />
+            System Health &amp; Diagnostics
+          </h1>
+          <p className="text-xs font-mono text-gray-400 mt-1">
+            Environment: <span className="text-amber-400 uppercase font-bold">{data?.environment || "Unknown"}</span> &bull; Updated {data?.timestamp ? formatTime(data.timestamp) : (error ? "Check Failed" : "")}
+          </p>
         </div>
 
         <Button

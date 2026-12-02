@@ -227,18 +227,12 @@ class SubtitleEngine:
                     "text": line_str
                 })
 
-        # Strictly enforce non-overlapping timeline between consecutive events
+        # Strictly enforce non-overlapping timeline without pushing next word/chunk forward
         for i in range(len(raw_events) - 1):
             curr = raw_events[i]
             nxt = raw_events[i + 1]
-            if nxt["start"] < curr["start"]:
-                nxt["start"] = curr["start"]
             if curr["end"] > nxt["start"]:
                 curr["end"] = nxt["start"]
-            if curr["end"] <= curr["start"]:
-                curr["end"] = round(curr["start"] + 0.15, 2)
-                if nxt["start"] < curr["end"]:
-                    nxt["start"] = curr["end"]
 
         for ev in raw_events:
             if ev["end"] <= ev["start"]:

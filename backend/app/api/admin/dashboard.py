@@ -28,6 +28,24 @@ async def get_admin_dashboard_metrics(current_admin: AdminResponse = Depends(get
                     "active": {"$sum": {"$cond": [{"$ne": ["$status", "suspended"]}, 1, 0]}}
                 }}
             ]
+            # --- Jobs Facet KPIs ---
+            job_pipeline = [
+                {
+                    "$facet": {
+                        "byStatus": [
+                            {"$group": {"_id": "$status", "count": {"$sum": 1}}}
+                        ],
+                        "today": [
+                            {"$match": {"createdAt": {"$gte": today_start}}},
+                            {"$count": "count"}
+                        ],
+                        "avgDuration": [
+                            {"$match": {"status": "completed", "duration": {"$gt": 0}}},
+                            {"$group": {"_id": None, "avg": {"$avg": "$duration"}}}
+                        ],
+                    }
+                }
+            ]
             import asyncio
             # Run independent dashboard queries concurrently
             user_agg, job_agg, total_clips, recent_raw, app_jobs, app_users, total_licenses, failed_raw = await asyncio.gather(
@@ -38,7 +56,7 @@ async def get_admin_dashboard_metrics(current_admin: AdminResponse = Depends(get
                     {},
                     {"_id": 1, "userId": 1, "userEmail": 1, "title": 1, "status": 1, "stage": 1,
                      "progress": 1, "clipCount": 1, "createdAt": 1, "completedAt": 1, "error": 1}
-                ).sort("createdAt", -1).limit(6).to_list(6),
+                ).sort("createdAt", -1).limit(12).to_list(12),
                 db.jobs.count_documents({"origin": "app"}),
                 db.users.count_documents({"origin": "app"}),
                 db.licenses.count_documents({}),

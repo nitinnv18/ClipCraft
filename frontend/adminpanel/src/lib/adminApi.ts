@@ -278,7 +278,7 @@ class AdminApiClient {
   }
 
   async createLicense(data: {
-    userEmail?: string;
+    userEmail: string;
     tier: string;
     maxMachines: number;
     durationDays: number;
@@ -300,6 +300,16 @@ class AdminApiClient {
 
   async unbindLicenseMachines(id: string): Promise<{ success: boolean; message: string }> {
     return this.request(`/api/admin/licenses/${id}/unbind`, { method: "POST" });
+  }
+
+  async updateLicenseMachines(
+    id: string,
+    maxMachines: number
+  ): Promise<{ success: boolean; maxMachines: number; message: string }> {
+    return this.request(`/api/admin/licenses/${id}/machines`, {
+      method: "PATCH",
+      body: JSON.stringify({ maxMachines }),
+    });
   }
 
   async deleteLicense(id: string): Promise<{ success: boolean; message: string }> {

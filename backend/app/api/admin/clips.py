@@ -42,7 +42,7 @@ async def list_admin_clips(
                 ]
 
             total = await db.clips.count_documents(query)
-            page_clips = await db.clips.find(query).sort("createdAt", -1).skip(skip).limit(limit).to_list(limit)
+            page_clips = await db.clips.find(query, {"segments": 0, "captionsText": 0}).sort("createdAt", -1).skip(skip).limit(limit).to_list(limit)
 
             # Query only the users and jobs referenced on this specific page (max 24)
             clip_uids = list({str(c.get("userId")) for c in page_clips if c.get("userId")})
