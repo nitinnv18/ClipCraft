@@ -1,6 +1,6 @@
 
 import React from "react";
-import { Mic, PlaySquare, GraduationCap, Target, MessageSquareQuote, Workflow, Flame } from "lucide-react";
+import { Mic, PlaySquare, GraduationCap, Target, MessageSquareQuote, Workflow, Flame, Gamepad2 } from "lucide-react";
 
 export const UseCases: React.FC = () => {
   const useCases = [
@@ -45,6 +45,12 @@ export const UseCases: React.FC = () => {
       title: "Personal Brands",
       description: "Maintain daily publishing presence across TikTok, Instagram Reels, and Shorts from one weekly recording.",
       focus: "Creator Repurposing",
+    },
+    {
+      icon: Gamepad2,
+      title: "Gaming Creators",
+      description: "Turn long streams and YouTube VODs into vertical clips with automatic facecam framing and gameplay layouts.",
+      focus: "Gaming & Stream Highlights",
     },
   ];
 

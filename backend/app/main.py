@@ -340,3 +340,12 @@ app.include_router(api_router, prefix=settings.API_V1_PREFIX)
 from app.api.health import router as health_router
 app.include_router(health_router)
 
+# Clean short desktop installer download routes (/download/mac, /download/win)
+from typing import Literal
+from app.api.desktop import download_desktop_release
+
+@app.get("/download/{platform}", tags=["Desktop App Integration"])
+async def download_desktop_short(platform: Literal["mac", "win"]):
+    """Short proxy URL for desktop installers without exposing GitHub repo details."""
+    return await download_desktop_release(platform=platform)
+

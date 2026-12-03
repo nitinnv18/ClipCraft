@@ -1,5 +1,6 @@
 import uuid
 import os
+import time
 import asyncio
 import httpx
 from datetime import datetime
@@ -454,14 +455,48 @@ async def sync_desktop_job(
         "origin": "app"
     }
 
+_RELEASE_CACHE_TTL_SECONDS = 300
+_release_cache: Dict[str, Any] = {"repo": "", "fetched_at": 0.0, "data": None}
+
+
 def _pick_release_asset(assets: List[Dict[str, Any]], platform: str) -> Optional[Dict[str, Any]]:
-    for a in assets:
-        name = a.get("name", "").lower()
-        if platform == "mac" and (name.endswith(".dmg") or name.endswith(".zip")):
-            return a
-        if platform == "win" and name.endswith(".exe"):
-            return a
+    if platform == "mac":
+        for ext in (".dmg", ".zip"):
+            for a in assets:
+                if a.get("name", "").lower().endswith(ext):
+                    return a
+    elif platform == "win":
+        for a in assets:
+            if a.get("name", "").lower().endswith(".exe"):
+                return a
     return None
+
+
+async def _fetch_latest_release(repo: str, github_token: str, timeout: float = 10.0) -> Optional[Dict[str, Any]]:
+    """Fetch and briefly cache the latest GitHub release metadata to avoid hitting API rate limits."""
+    now = time.monotonic()
+    if (
+        _release_cache["data"] is not None
+        and _release_cache["repo"] == repo
+        and (now - _release_cache["fetched_at"]) < _RELEASE_CACHE_TTL_SECONDS
+    ):
+        return _release_cache["data"]
+
+    headers = {"User-Agent": "ClipCraft-Backend"}
+    if github_token:
+        headers["Authorization"] = f"Bearer {github_token}"
+
+    client = await get_http_client()
+    resp = await client.get(f"https://api.github.com/repos/{repo}/releases/latest", headers=headers, timeout=timeout)
+    if resp.status_code != 200:
+        return None
+
+    data = resp.json()
+    _release_cache["repo"] = repo
+    _release_cache["fetched_at"] = now
+    _release_cache["data"] = data
+    return data
+
 
 # 4. In-App Auto-Update Proxy (Supports 100% PRIVATE GitHub Repositories)
 @router.get("/updates/latest")
@@ -476,15 +511,9 @@ async def check_desktop_update(
     repo = os.getenv("GITHUB_RELEASE_REPO", "raikishan109/clipcraft-desktop")
     github_token = os.getenv("GITHUB_TOKEN", "")
 
-    headers = {"User-Agent": "ClipCraft-Backend"}
-    if github_token:
-        headers["Authorization"] = f"Bearer {github_token}"
-
     try:
-        client = await get_http_client()
-        resp = await client.get(f"https://api.github.com/repos/{repo}/releases/latest", headers=headers, timeout=10.0)
-        if resp.status_code == 200:
-            data = resp.json()
+        data = await _fetch_latest_release(repo, github_token, timeout=10.0)
+        if data:
             latest_tag = (data.get("tag_name") or "").lstrip("v")
 
             assets = data.get("assets", [])
@@ -515,6 +544,7 @@ async def check_desktop_update(
         "latestVersion": currentVersion,
     }
 
+
 # 5. Private Release Binary Stream Proxy (Used by Website Download Buttons & In-App Updater)
 @router.get("/updates/download")
 async def download_desktop_release(
@@ -526,16 +556,15 @@ async def download_desktop_release(
     repo = os.getenv("GITHUB_RELEASE_REPO", "raikishan109/clipcraft-desktop")
     github_token = os.getenv("GITHUB_TOKEN", "")
 
-    api_headers = {"User-Agent": "ClipCraft-Backend"}
-    if github_token:
-        api_headers["Authorization"] = f"Bearer {github_token}"
+    try:
+        rel_data = await _fetch_latest_release(repo, github_token, timeout=15.0)
+    except httpx.HTTPError as exc:
+        logger.warning(f"Failed to reach GitHub releases API: {exc}")
+        raise HTTPException(status_code=503, detail="Unable to reach release server. Please try again shortly.")
 
-    client = await get_http_client()
-    rel_resp = await client.get(f"https://api.github.com/repos/{repo}/releases/latest", headers=api_headers, timeout=15.0)
-    if rel_resp.status_code != 200:
+    if not rel_data:
         raise HTTPException(status_code=404, detail="No published desktop release found.")
 
-    rel_data = rel_resp.json()
     target_asset = _pick_release_asset(rel_data.get("assets", []), platform)
     if not target_asset:
         raise HTTPException(status_code=404, detail=f"No {platform} installer found in latest release.")

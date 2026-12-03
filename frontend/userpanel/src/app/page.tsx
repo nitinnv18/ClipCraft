@@ -10,6 +10,10 @@ const ProductPreview = dynamic(
   () => import("@/components/landing/ProductPreview").then((mod) => mod.ProductPreview),
   { ssr: true }
 );
+const DesktopDownloadsSection = dynamic(
+  () => import("@/components/landing/DesktopDownloadsSection").then((mod) => mod.DesktopDownloadsSection),
+  { ssr: true }
+);
 const FeatureGrid = dynamic(
   () => import("@/components/landing/FeatureGrid").then((mod) => mod.FeatureGrid),
   { ssr: true }
@@ -46,6 +50,9 @@ export default function LandingPage() {
 
       {/* SECTION 3 — PRODUCT PREVIEW */}
       <ProductPreview />
+
+      {/* SECTION 3.5 — DESKTOP DOWNLOADS */}
+      <DesktopDownloadsSection />
 
       {/* SECTION 4 — VALUE PROPOSITION */}
       <ValueProps />

@@ -70,6 +70,14 @@ const nextConfig: NextConfig = {
         source: "/api/:path*",
         destination: `${backendUrl}/api/:path*`,
       },
+      {
+        source: "/download/mac",
+        destination: `${backendUrl}/download/mac`,
+      },
+      {
+        source: "/download/win",
+        destination: `${backendUrl}/download/win`,
+      },
     ];
   },
 };

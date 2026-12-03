@@ -16,7 +16,7 @@ export const FAQ: React.FC = () => {
     {
       question: "What videos can I use?",
       answer:
-        "You can upload any video file (.mp4, .mov, .webm) containing spoken dialogue, such as podcasts, interviews, presentations, lectures, and educational breakdowns. The AI processes the audio and transcript to locate peak moments.",
+        "You can paste any YouTube URL directly (in the Desktop App) or upload local video files (.mp4, .mov, .webm) such as podcasts, gaming streams, interviews, lectures, and breakdowns. The AI processes audio, transcripts, and faces to extract peak moments.",
       category: "Supported Input",
     },
     {
@@ -40,7 +40,7 @@ export const FAQ: React.FC = () => {
     {
       question: "Can I generate vertical clips?",
       answer:
-        "Yes. The default output format is 9:16 vertical video (1080x1920) formatted specifically for mobile platforms like TikTok, YouTube Shorts, and Instagram Reels. 1:1 square and 16:9 landscape options are also available.",
+        "Yes. The default output format is 9:16 vertical video (1080x1920) with active face tracking, podcast dual-speaker split-screen, and gaming layouts formatted for TikTok, YouTube Shorts, and Instagram Reels. 1:1 square and 16:9 landscape options are also available.",
       category: "Formats",
     },
     {
@@ -54,6 +54,12 @@ export const FAQ: React.FC = () => {
       answer:
         "Yes. Every generated clip can be previewed in real-time and downloaded individually as a standard 1080p MP4 file. If cloud storage is enabled, your jobs and clips remain accessible in your history dashboard.",
       category: "Export & Storage",
+    },
+    {
+      question: "Is there a Desktop App for Windows and Mac?",
+      answer:
+        "Yes. ClipCraft Studio Desktop is available for both Windows (.exe) and macOS Apple Silicon (.dmg). It runs native FFmpeg and local AI face tracking directly on your machine—supporting direct YouTube URL clipping, zero upload wait, and instant 1080p exports.",
+      category: "Desktop App",
     },
   ];
 

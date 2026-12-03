@@ -8,9 +8,9 @@ export const HowItWorks: React.FC = () => {
     {
       number: "01",
       icon: Upload,
-      title: "Upload",
-      description: "Drop your raw video file (.mp4, .mov, .webm). The engine extracts audio and video streams instantly.",
-      detail: "Supports long-form podcasts, interviews, lectures & webinars",
+      title: "Upload or Paste Link",
+      description: "Paste any YouTube URL or drop a raw video file (.mp4, .mov, .webm) on web or desktop.",
+      detail: "Supports podcasts, gaming streams, interviews & lectures",
     },
     {
       number: "02",
@@ -23,8 +23,8 @@ export const HowItWorks: React.FC = () => {
       number: "03",
       icon: Scissors,
       title: "Generate",
-      description: "The system automatically creates multiple clips with 9:16 vertical crop and embedded subtitles.",
-      detail: "FFmpeg headless rendering with 1080p vertical output",
+      description: "Automatically creates 9:16 vertical clips with active face tracking, podcast split-screen, and burned-in captions.",
+      detail: "Native FFmpeg rendering with 1080p vertical output",
     },
     {
       number: "04",

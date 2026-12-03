@@ -32,7 +32,7 @@
 }
 
 html {
-  scroll-padding-top: 80px;
+  scroll-padding-top: 64px;
   overflow-y: scroll;
   scrollbar-gutter: stable;
 }

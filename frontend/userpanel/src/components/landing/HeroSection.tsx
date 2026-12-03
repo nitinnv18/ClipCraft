@@ -4,7 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { DemoInput } from "@/components/landing/DemoInput";
-import { ArrowRight, ChevronDown, BrainCircuit, Smartphone, Scissors, Zap } from "lucide-react";
+import { ArrowRight, Download, BrainCircuit, Smartphone, Scissors, Zap } from "lucide-react";
 
 export const HeroSection: React.FC = () => {
   return (
@@ -33,21 +33,21 @@ export const HeroSection: React.FC = () => {
             <Button
               variant="primary"
               size="lg"
-              className="w-full sm:w-auto text-xs font-black tracking-wider py-4 px-8 flex items-center justify-center gap-2"
+              className="w-full sm:w-auto sm:min-w-[200px] text-xs font-black tracking-wider py-4 px-8 flex items-center justify-center gap-2"
             >
               <span>Start Creating</span>
               <ArrowRight className="w-4 h-4" />
             </Button>
           </Link>
 
-          <a href="#how-it-works" className="w-full sm:w-auto">
+          <a href="#downloads" className="w-full sm:w-auto">
             <Button
-              variant="outline"
+              variant="secondary"
               size="lg"
-              className="w-full sm:w-auto text-xs font-bold tracking-wider py-4 px-6 text-gray-300 hover:text-white border-[#2b2e36]"
+              className="w-full sm:w-auto sm:min-w-[200px] text-xs font-bold tracking-wider py-4 px-8 bg-[#1a1c21] hover:bg-[#24272f] text-white border-[#373b44] flex items-center justify-center gap-2"
             >
-              <span>See How It Works</span>
-              <ChevronDown className="w-4 h-4" />
+              <Download className="w-4 h-4 text-amber-500" />
+              <span>Downloads</span>
             </Button>
           </a>
         </div>

@@ -50,7 +50,7 @@ export const SmoothScrollProvider: React.FC<{ children: React.ReactNode }> = ({ 
           const element = document.querySelector(href);
           if (element) {
             e.preventDefault();
-            lenis.scrollTo(element as HTMLElement, { offset: -80, duration: 1.0 });
+            lenis.scrollTo(element as HTMLElement, { offset: 0, duration: 1.0 });
           }
         }
       };

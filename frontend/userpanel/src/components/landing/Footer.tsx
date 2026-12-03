@@ -2,6 +2,7 @@
 import React from "react";
 import Link from "next/link";
 import { Scissors } from "lucide-react";
+import { getDownloadUrl } from "@/lib/downloads";
 
 export const Footer: React.FC = () => {
   return (
@@ -20,7 +21,7 @@ export const Footer: React.FC = () => {
               </span>
             </Link>
             <p className="text-xs text-gray-400 max-w-sm leading-relaxed font-sans">
-              Autonomous short-form video repurposing utility. Transforms long-form videos into high-retention 9:16 vertical clips with styled subtitles directly on your device.
+              The AI video clipping platform for creators and teams. Turn podcasts, gaming streams, and YouTube videos into publish-ready 9:16 shorts with active face tracking and dynamic captions—on web and desktop.
             </p>
           </div>
 
@@ -36,8 +37,18 @@ export const Footer: React.FC = () => {
                 </Link>
               </li>
               <li>
-                <a href="#how-it-works" className="hover:text-amber-400 transition-colors">
-                  How It Works
+                <a href="#downloads" className="hover:text-amber-400 transition-colors">
+                  Desktop Downloads
+                </a>
+              </li>
+              <li>
+                <a href={getDownloadUrl("mac")} className="hover:text-amber-400 transition-colors">
+                  Download for Mac (.dmg)
+                </a>
+              </li>
+              <li>
+                <a href={getDownloadUrl("win")} className="hover:text-amber-400 transition-colors">
+                  Download for Windows (.exe)
                 </a>
               </li>
               <li>
@@ -103,8 +114,6 @@ export const Footer: React.FC = () => {
             </span>
             <span className="text-gray-600">&bull;</span>
             <span>All rights reserved.</span>
-            <span className="text-gray-600">&bull;</span>
-            <span className="text-gray-500">Autonomous Video Utility</span>
           </div>
           <div className="flex items-center gap-1.5 text-gray-400 font-mono">
             <span>Built by Team</span>

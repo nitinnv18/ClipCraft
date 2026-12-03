@@ -63,7 +63,7 @@ export default async function RootLayout({
   }
 
   return (
-    <html lang="en" className="dark scroll-smooth">
+    <html lang="en" className="dark">
       <body className="min-h-screen bg-[#0a0b0d] text-[#f3f4f6] flex flex-col antialiased selection:bg-amber-500 selection:text-black">
         {/* Google Analytics 4 Tag (GA4) with SPA Pageview Tracking & Default Fallback */}
         <GoogleAnalytics />

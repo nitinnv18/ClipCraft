@@ -1,16 +1,39 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
 import { useVideoProcessing } from "@/context/VideoProcessingContext";
 import { Button } from "@/components/ui/Button";
-import { Scissors, Menu, X, ArrowRight, Zap, CheckCircle2 } from "lucide-react";
+import { getDownloadUrl } from "@/lib/downloads";
+import { WindowsIcon, AppleIcon } from "@/components/ui/OsIcons";
+import {
+  Scissors,
+  Menu,
+  X,
+  ArrowRight,
+  Zap,
+  CheckCircle2,
+  Download,
+  ChevronDown,
+} from "lucide-react";
 
 export const LandingNavbar: React.FC = () => {
   const { user } = useAuth();
   const { isSubmitting, clientProgress, clientClips } = useVideoProcessing();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [downloadsOpen, setDownloadsOpen] = useState(false);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleOutsideClick = (e: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+        setDownloadsOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutsideClick);
+    return () => document.removeEventListener("mousedown", handleOutsideClick);
+  }, []);
 
   return (
     <header className="sticky top-0 z-50 w-full bg-[#0a0b0d] border-b border-[#24272e]">
@@ -53,6 +76,75 @@ export const LandingNavbar: React.FC = () => {
             >
               FAQ
             </a>
+
+            {/* Downloads Dropdown (Hover + Click) */}
+            <div
+              ref={dropdownRef}
+              className="relative"
+              onMouseEnter={() => setDownloadsOpen(true)}
+              onMouseLeave={() => setDownloadsOpen(false)}
+            >
+              <button
+                type="button"
+                onClick={() => setDownloadsOpen((prev) => !prev)}
+                className="px-3 py-1.5 text-xs uppercase font-bold tracking-wider text-amber-400 hover:text-amber-300 hover:bg-[#14161a] transition-colors inline-flex items-center gap-1.5"
+                aria-expanded={downloadsOpen}
+                aria-haspopup="menu"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Downloads</span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 transition-transform duration-150 ${
+                    downloadsOpen ? "rotate-180" : ""
+                  }`}
+                />
+              </button>
+
+              {downloadsOpen && (
+                <div
+                  role="menu"
+                  className="absolute left-0 top-full pt-1 w-56 z-50"
+                >
+                  <div className="bg-[#121316] border border-[#282b33] shadow-2xl p-1.5 flex flex-col gap-1">
+                    <a
+                      href={getDownloadUrl("win")}
+                      role="menuitem"
+                      onClick={() => setDownloadsOpen(false)}
+                      className="group flex items-center justify-between px-3 py-2.5 text-xs font-mono text-gray-200 hover:bg-[#1a1c22] hover:text-amber-400 transition-colors border border-transparent hover:border-[#2c303a]"
+                    >
+                      <span className="flex items-center gap-2 font-bold uppercase">
+                        <WindowsIcon className="w-3.5 h-3.5 text-white group-hover:text-amber-400 transition-colors" />
+                        <span>Windows</span>
+                      </span>
+                      <span className="text-[10px] text-gray-400">.exe</span>
+                    </a>
+
+                    <a
+                      href={getDownloadUrl("mac")}
+                      role="menuitem"
+                      onClick={() => setDownloadsOpen(false)}
+                      className="group flex items-center justify-between px-3 py-2.5 text-xs font-mono text-gray-200 hover:bg-[#1a1c22] hover:text-amber-400 transition-colors border border-transparent hover:border-[#2c303a]"
+                    >
+                      <span className="flex items-center gap-2 font-bold uppercase">
+                        <AppleIcon className="w-3.5 h-3.5 text-white group-hover:text-amber-400 transition-colors" />
+                        <span>Mac</span>
+                      </span>
+                      <span className="text-[10px] text-gray-400">.dmg</span>
+                    </a>
+
+                    <div className="my-0.5 border-t border-[#22252c]" />
+
+                    <a
+                      href="#downloads"
+                      onClick={() => setDownloadsOpen(false)}
+                      className="px-3 py-1.5 text-[10px] font-mono uppercase tracking-wider text-gray-400 hover:text-white transition-colors text-center"
+                    >
+                      View Desktop Requirements &rarr;
+                    </a>
+                  </div>
+                </div>
+              )}
+            </div>
           </nav>
         </div>
 
@@ -148,6 +240,32 @@ export const LandingNavbar: React.FC = () => {
           >
             FAQ
           </a>
+
+          {/* Mobile Downloads */}
+          <div className="px-3 py-2 bg-[#121316] border border-[#24272e] flex flex-col gap-2">
+            <span className="text-[10px] font-mono uppercase tracking-wider text-amber-400 font-bold flex items-center gap-1.5">
+              <Download className="w-3 h-3" />
+              <span>Downloads (Desktop App)</span>
+            </span>
+            <div className="grid grid-cols-2 gap-2">
+              <a
+                href={getDownloadUrl("win")}
+                onClick={() => setMobileMenuOpen(false)}
+                className="group flex items-center justify-center gap-1.5 py-2 px-2 bg-[#17191e] border border-[#2a2d36] text-xs font-mono font-bold text-gray-200 hover:text-amber-400 transition-colors"
+              >
+                <WindowsIcon className="w-3.5 h-3.5 text-white group-hover:text-amber-400 transition-colors" />
+                <span>Windows (.exe)</span>
+              </a>
+              <a
+                href={getDownloadUrl("mac")}
+                onClick={() => setMobileMenuOpen(false)}
+                className="group flex items-center justify-center gap-1.5 py-2 px-2 bg-[#17191e] border border-[#2a2d36] text-xs font-mono font-bold text-gray-200 hover:text-amber-400 transition-colors"
+              >
+                <AppleIcon className="w-3.5 h-3.5 text-white group-hover:text-amber-400 transition-colors" />
+                <span>Mac (.dmg)</span>
+              </a>
+            </div>
+          </div>
 
           <div className="pt-3 border-t border-[#22252c] flex flex-col gap-2" suppressHydrationWarning>
             {user ? (
